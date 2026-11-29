@@ -160,6 +160,7 @@ const defaults = {
     // initiative engine
     threadMemory: 24,       // how much of THIS phone conversation they re-read each time
     useDiary: true,         // pull long-term memory from the RPG Diary extension
+    useMapLife: true,       // (2.2.0) what they did off-screen today (RPG Map's chronicle) may be on their mind when they write first
     diaryEntries: 2,        // how many of their private diary entries to include
     initiative: true,
     minGapMinutes: 25,      // no unprompted texts sooner than this
@@ -445,7 +446,7 @@ const L = {
         grp_new: 'Новая группа', grp_name_ph: 'Название группы', grp_pick: 'Участники: от 2 до {n}', grp_picked: 'Выбрано: {k} из {n}',
         grp_create: 'Создать', grp_save: 'Сохранить', grp_cancel: 'Отмена', grp_edit: 'Изменить группу', grp_del: 'Удалить',
         grp_del_sure: 'Удалить с перепиской?', grp_deleted: 'Группа «{name}» удалена.', grp_need2: 'Выбери хотя бы двоих.', grp_groups: 'Группы', grp_people: 'Персонажи', grp_tavern: 'групповой чат таверны', grp_tavern_open: 'групповой чат таверны · открыт сейчас',
-        set_diary: 'Память из RPG Diary', set_diary_n: 'Записей дневника',
+        set_maplife: 'Их день из RPG Map: что они делали без тебя, бывает, у них на уме, когда пишут первыми', set_diary: 'Память из RPG Diary', set_diary_n: 'Записей дневника',
         set_compress: 'Сжимать длинные карточки (один раз, запоминается)', set_compress_over: 'Сжимать, если больше (токенов)',
         set_briefs_reset: 'Сжать заново', set_briefs_tip: 'Забыть сжатые карточки Телефона — при следующем ответе они сожмутся снова', briefs_cleared: 'Сжатые карточки забыты — сожмутся заново при следующем ответе.',
         set_thmem: 'Из переписки',
@@ -571,7 +572,7 @@ const L = {
         grp_new: 'New group', grp_name_ph: 'Group name', grp_pick: 'Members: 2 to {n}', grp_picked: 'Chosen: {k} of {n}',
         grp_create: 'Create', grp_save: 'Save', grp_cancel: 'Cancel', grp_edit: 'Edit group', grp_del: 'Delete',
         grp_del_sure: 'Delete with the messages?', grp_deleted: 'Group "{name}" deleted.', grp_need2: 'Pick at least two.', grp_groups: 'Groups', grp_people: 'Characters', grp_tavern: 'a Tavern group chat', grp_tavern_open: 'a Tavern group chat · open now',
-        set_diary: 'Memory from RPG Diary', set_diary_n: 'Diary entries',
+        set_maplife: 'Their day from RPG Map: what they did without you may be on their mind when they write first', set_diary: 'Memory from RPG Diary', set_diary_n: 'Diary entries',
         set_compress: 'Condense long character cards (once, kept)', set_compress_over: 'Condense above (tokens)',
         set_briefs_reset: 'Condense again', set_briefs_tip: 'Forget the Phone\'s condensed cards — they are condensed again with the next reply', briefs_cleared: 'Condensed cards forgotten — they are condensed again with the next reply.',
         set_thmem: 'From this thread',
@@ -3365,7 +3366,14 @@ function initiativeTick() {
         else {
             reason = `It has been quiet for ${Math.round(sinceMsgMin)} minutes and something about the day made you want to write first.`;
             // sometimes what is on their mind is what they just wrote in their diary
-            if (settings.useDiary && Math.random() < 0.45) {
+            // (2.2.0) what they did today off-screen (RPG Map's chronicle) may be what is on their mind
+            let lifeUsed = false;
+            if (settings.useMapLife !== false && Math.random() < 0.45) {
+                let life = null;
+                try { const m = window.RPG && window.RPG.map; life = m && m.available && typeof m.lifeOf === 'function' ? m.lifeOf(contactMembers(name)[0] || name) : null; } catch (e) { life = null; }
+                if (life && life.today && life.text) { reason = `Earlier today, off-screen, you: "${clip(life.text, 220)}". It is still on your mind — let it colour the message; never report it like news.`; lifeUsed = true; }
+            }
+            if (!lifeUsed && settings.useDiary && Math.random() < 0.45) {
                 const st = diaryStateFor(contactMembers(name)[0]);
                 const ents = Array.isArray(st?.entries) ? st.entries.filter(e => e && e.text) : [];
                 const last = ents.length ? ents[ents.length - 1] : null;
@@ -6666,6 +6674,7 @@ function settingsHtml() {
                 <div><label for="rph-thmem">${t('set_thmem')}</label><input type="number" min="2" max="120" id="rph-thmem" class="text_pole"></div>
             </div>
             <label class="checkbox_label"><input type="checkbox" id="rph-diary"><span>${t('set_diary')}</span></label>
+            <label class="checkbox_label"><input type="checkbox" id="rph-maplife"><span>${t('set_maplife')}</span></label>
             <div class="rph-row">
                 <div class="rph-narrow"><label for="rph-diary-n">${t('set_diary_n')}</label><input type="number" min="0" max="10" id="rph-diary-n" class="text_pole"></div>
             </div>
@@ -6902,6 +6911,7 @@ function setupUI() {
     num('#rph-feed-day', 'feedPerDay', 1, 48, 6);
     num('#rph-feed-posts', 'feedPosts', 1, 3, 2);
     $('#rph-diary').prop('checked', settings.useDiary).on('change', function () { settings.useDiary = this.checked; saveSettings(); });
+    $('#rph-maplife').prop('checked', settings.useMapLife !== false).on('change', function () { settings.useMapLife = this.checked; saveSettings(); });
     $('#rph-compress').prop('checked', settings.compress !== false).on('change', function () { settings.compress = this.checked; saveSettings(); });
     num('#rph-compress-over', 'compressOver', 100, 4000, 400);
     $('#rph-briefs-n').text(Object.keys(settings.briefs || {}).length);

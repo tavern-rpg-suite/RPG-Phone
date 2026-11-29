@@ -19,7 +19,7 @@
    Positioned with top/left from the window size: SillyTavern gives <html> a
    transform on narrow screens, and "bottom:" then measures from a 0-px-tall box.
    ============================================================================ */
-const CORE_VERSION = 4;
+const CORE_VERSION = 6;
 
 const DOCK_I18N = {
     en: {
@@ -677,6 +677,10 @@ const EXT_NAME = {
 };
 const extName = id => (EXT_NAME[dockLang()] || EXT_NAME.en)[id] || id;
 function whoCalls() {
+    // (5) the Hub holds requests to a local model in its own line and sends them on later, when the caller is no
+    // longer on the stack: it names the caller while it sends («» — not one of the suite's)
+    const hint = window.__rsuiteCaller;
+    if (typeof hint === 'string') return hint || null;
     const st = String(new Error().stack || '').split('\n');
     for (const line of st) {
         if (/suite-core\.js/.test(line)) continue;
@@ -715,6 +719,8 @@ function installQueue(core) {
         const self = this, args = arguments;
         const l = lane(q.url.origin, q.url.hostname);
         const job = { id: ++seq, ext: q.ext, host: q.url.hostname, state: 'wait', at: Date.now() };
+        // (6) the Hub asks a busy local model again: a «503 busy» it will repeat is no failure to show
+        const again = window.__rsuiteRetry === true;
         keep(job); changed();
         const signal = (init && init.signal) || (input && input.signal) || null;
         return new Promise((resolve, reject) => {
@@ -727,6 +733,7 @@ function installQueue(core) {
                 try { p = real.apply(self, args); } catch (e) { release(); job.state = 'fail'; job.why = 'net'; job.end = Date.now(); changed(); reject(e); return; }
                 p.then(res => {
                     job.end = Date.now();
+                    if (res.status === 503 && again) { const i = jobs.indexOf(job); if (i >= 0) jobs.splice(i, 1); changed(); release(); resolve(res); return; }
                     job.state = res.ok ? 'ok' : 'fail';
                     if (!res.ok) job.why = String(res.status);
                     changed();
