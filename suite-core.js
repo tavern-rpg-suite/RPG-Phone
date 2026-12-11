@@ -19,7 +19,7 @@
    Positioned with top/left from the window size: SillyTavern gives <html> a
    transform on narrow screens, and "bottom:" then measures from a 0-px-tall box.
    ============================================================================ */
-const CORE_VERSION = 6;
+const CORE_VERSION = 7;
 
 const DOCK_I18N = {
     en: {
@@ -670,7 +670,12 @@ function installDock(core) {
    Only POSTs made by the suite's own files are queued (found by where the call came
    from); the tavern's own requests and other extensions pass straight through.
    ============================================================================ */
-const SUITE_FILE = /\/(?:third-party\/)?((?:RPG|Tavern)-[\w-]+|Dual-Model-Thoughts|Character-Lens)\/[\w./-]+\.js/;
+const SUITE_FILE = /\/(?:third-party\/)?((?:RPG|Tavern)(?:[- ]|%20)[^/\\:?#()'"\r\n]{1,80}|Dual(?:[- ]|%20)Model(?:[- ]|%20)Thoughts|Character(?:[- ]|%20)Lens)\/[\w./-]+\.js/;
+function normSuiteId(raw) {
+    let s = String(raw || '');
+    try { s = decodeURIComponent(s); } catch (e) { }
+    return s.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
 const EXT_NAME = {
     en: { 'Dual-Model-Thoughts': 'Dual-Model Thoughts', 'RPG-Living-Scene': 'Living Scene', 'RPG-Scene-Card': 'Scene Card', 'RPG-Vitals': 'Vitals', 'RPG-Diary': 'Diary', 'RPG-Map-Locations-Engine': 'Map', 'RPG-Phone': 'Phone', 'RPG-Dungeons': 'Rabbit Hole', 'RPG-Vendors-Workshops': 'Vendors', 'RPG-Equipment-Durability': 'Outfit', 'RPG-Status-Bar-Bonds': 'Bonds', 'RPG-Game-Companion': 'Games', 'Tavern-RPG-Engine': 'Engine', 'Tavern-Doors': 'Doors', 'Tavern-Suite-Menu': 'Menu', 'Character-Lens': 'Character Lens', 'RPG-Codex': 'Codex', 'Tavern-RPG-Suite-Hub': 'Hub' },
     ru: { 'Dual-Model-Thoughts': 'Dual-Model Thoughts', 'RPG-Living-Scene': 'Живая сцена', 'RPG-Scene-Card': 'Scene Card', 'RPG-Vitals': 'Состояние', 'RPG-Diary': 'Дневник', 'RPG-Map-Locations-Engine': 'Карта', 'RPG-Phone': 'Телефон', 'RPG-Dungeons': 'Кроличья нора', 'RPG-Vendors-Workshops': 'Вендоры', 'RPG-Equipment-Durability': 'Экипировка', 'RPG-Status-Bar-Bonds': 'Связи', 'RPG-Game-Companion': 'Игры', 'Tavern-RPG-Engine': 'Движок', 'Tavern-Doors': 'Двери', 'Tavern-Suite-Menu': 'Меню', 'Character-Lens': 'Character Lens', 'RPG-Codex': 'Книга', 'Tavern-RPG-Suite-Hub': 'Хаб' },
@@ -680,12 +685,12 @@ function whoCalls() {
     // (5) the Hub holds requests to a local model in its own line and sends them on later, when the caller is no
     // longer on the stack: it names the caller while it sends («» — not one of the suite's)
     const hint = window.__rsuiteCaller;
-    if (typeof hint === 'string') return hint || null;
+    if (typeof hint === 'string') return hint ? normSuiteId(hint) : null;
     const st = String(new Error().stack || '').split('\n');
     for (const line of st) {
         if (/suite-core\.js/.test(line)) continue;
         const m = line.match(SUITE_FILE);
-        if (m) return m[1];
+        if (m) return normSuiteId(m[1]);
     }
     return null;
 }
