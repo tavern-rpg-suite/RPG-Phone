@@ -1,7 +1,7 @@
 # RPG Phone
 
 <p>
-<img width="1672" height="941" alt="f1c8bf6d-dd7b-47d5-9579-c8536c12d8068" src="https://github.com/user-attachments/assets/c532a5ca-a759-4379-90ca-209c358d36ed" />
+<img width="2720" height="1530" alt="Gemini_Generated_Image_5bd4aaa531685a9e" src="https://github.com/user-attachments/assets/06f58054-f1e0-4646-8281-f04e73f01fde" />
 </p>
 
 A SillyTavern extension that adds a **side messenger** to your roleplay — a magical phone that links your world to theirs. It lives apart from the main chat: characters text you about what's happening, and, most of the time, they **start the conversation themselves**.
@@ -11,8 +11,6 @@ A SillyTavern extension that adds a **side messenger** to your roleplay — a ma
 ---
 
 ## ✨ Features
-
-<img width="1700" height="702" alt="Skins" src="https://github.com/user-attachments/assets/4feee2d8-f722-4884-82a9-d862960ad925" />
 
 ### 💬 Messaging & Living Initiative
 - 📱 **A separate thread per character** — isolated history, initiative state, and diary. Chatting with one contact never leaks into another.
