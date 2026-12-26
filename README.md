@@ -1,9 +1,12 @@
-[English](README.md) | [Русский](README_RU.md)
+# 📱 RPG Phone
 
-# RPG Phone
+<p align="center">
+  <img src="screenshots/main.jpeg" alt="RPG Phone banner" width="100%" />
+</p>
 
-
-![main](screenshots/main.jpeg)
+<p align="center">
+  <b>🇬🇧 English</b> &nbsp;·&nbsp; <a href="README_RU.md">🇷🇺 Русский</a>
+</p>
 
 
 A SillyTavern extension that adds a separate **in-world phone** to your roleplay. Characters can text, send photos and voice notes, post in a social feed, and call you on their own — without cluttering your main chat.
@@ -124,7 +127,7 @@ Open the phone and go to a chat with the character:
 | **External TTS API (RPG-Phone)** | Custom URL, key, model, voice and speaking style configured in the extension. |
 | **Local TTS · Voice cloning** | Local server with a reference voice file (`.wav` / `.mp3`). |
 
-For detailed local installation steps (Russian), see [VOICE_RU.md](VOICE_RU.md).
+For detailed local installation and voice cloning steps, see [VOICE_EN.md](VOICE_EN.md).
 
 ---
 
