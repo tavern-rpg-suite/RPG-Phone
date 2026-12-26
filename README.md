@@ -12,6 +12,39 @@ A SillyTavern extension that adds a separate **in-world phone** to your roleplay
 
 ---
 
+## ✨ Features
+
+### 💬 Messaging & Living Initiative
+- 📱 **A separate thread per character** — isolated history, initiative state, and diary. Chatting with one contact never leaks into another.
+- ⏰ **Real initiative & pacing** — conversations start naturally from silence, stalls in the main story, unanswered texts, time of day, and diary mood. Characters back off if ignored, respect quiet hours and daily caps, and know the real date, weekday, and elapsed time.
+- 🟢 **Live messaging & presence** — sequential multi-bubble delivery with typing interruption when you start writing, online / recent / quiet-hours / typing status indicator in the chat header, clickable in-app notification banners while you're in SillyTavern, and a **New messages** unread divider when opening a thread.
+- 📷 **Rich media both ways** — send your own photos or files with captions, receive voice notes as waveform players and photo cards with descriptions, and draw real photos via cloud image APIs or your local ComfyUI (tap-to-draw or automatic). Not happy with a picture? Redraw it while the previous image stays visible until the new one arrives.
+- ✨ **Reactions & full message control** — both characters and you can react with emojis (your reactions are fed back into chat context). Edit or delete any line, reroll any reply, or cancel a hung request straight from the typing bubble.
+- 🌙 **Micro-events & living world** — optional silent *"typing…"* moments, accidental wrong-chat texts followed by a quick correction, background catch-up while you're away, and autonomous group chatter.
+
+### 👥 Groups & Multi-Character Casts
+- 🎭 **One card, many people** — define a cast list for any RP card so each character texts under their own name and avatar. NPCs recorded in *RPG Diary* for that character are recognised automatically.
+- 👥 **Focused group chats with goals** — chat in open SillyTavern groups or custom phone groups with an optional **goal/topic** field, per-character talkativeness sliders, and compact speaker-only context that saves tokens and keeps outside NPCs from leaking in.
+- 💌 **Warm group invites** — new group chats can start on their own with a few lines of prior banter already waiting when you join.
+
+### 🎙️ Voice Notes & Full-Duplex Voice Calls
+- 📞 **Calls & voicemail** — characters can call instead of texting, or you can dial them directly. Live calls feature a speaking avatar ring and clean transcripts that fold into a single summary line once finished; missed calls leave a voicemail message (with automatic filtering so internal notes never appear as audio).
+- 🎧 **Full-duplex live calls** — optional streaming replies with instant barge-in when you interrupt, microphone Voice Activity Detection (VAD) with configurable silence, threshold, and hesitation timing, plus an optional separate fast LLM endpoint just for calls.
+- 🗣️ **Flexible TTS & speech recognition** — choose built-in Tavern TTS, an OpenAI-compatible TTS API, or a local voice-cloning TTS server with per-character voice selection, speaking manner, reference audio clip upload, and consistent speaker seed. Voice input supports Whisper-compatible APIs, local emotion-aware speech recognition, or hybrid mode.
+
+### 📱 Built-in Phone Apps
+- 🔒 **Lock Screen & Multi-Page Home** — unread previews, upcoming calendar reminders, weather widget, swipeable app pages, draggable window, resizable scale (80%–130%), and custom wallpapers with a dim slider.
+- 📰 **Social Feed** — characters post updates and snapshots that arrive gradually one by one; like, comment, and drop quick emoji reactions (`❤️`, `😂`, `😮`, `🔥`).
+- 💞 **Contacts & Quick Settings Sheet** — tap a chat header for quick per-contact controls, or open the full contact card for relationship history, shared milestones, appearance notes (with vision-assisted reading from the avatar), per-character prompt override, **Mute / Hide / Block**, and **Clear chat** (2-tap confirm).
+- 🗂️ **Gallery, Calendar, Map, Mail, Music, Gift Shop & Sparks** — browse saved photos with favourites, track birthdays and reminders, inspect an interactive district/room map with location sharing, read letters in Mail with toggleable Unknown Numbers & rumours, explore each character's soundtrack playlist, and earn Sparks to send world-themed gifts (plus view *My gifts* received from contacts).
+
+### 🎨 Customization, Memory & Efficiency
+- 🖌️ **Five skins** — the original floating **Arc** (with an optional Lite mode) or full phone shells: **Cute**, **Gothic**, **Lace**, and **Classic**. Custom rounded dropdowns, checkboxes, and range sliders are styled across every skin and settings panel.
+- ✏️ **Editable system prompt presets** — switch between *Main*, *Short replies*, *Live chat*, or your own custom prompt (preserved while previewing presets), with per-character preset overrides and one-click reset.
+- 🧠 **Smart memory & token savings** — adjustable main-chat and thread depth (isolated so characters from another story never see the open chat), optional *RPG Diary* memory and *RPG Map* life-simulation awareness, automatic context ceiling trimming, and automatic compression of long character cards into cached briefs.
+- 🌍 **Bilingual UI (EN / RU)** — full English and Russian interface, easy to translate via `locales/`.
+
+
 ## Install
 
 1. Copy the `RPG-Phone` folder into `SillyTavern/data/<user>/extensions/`.
