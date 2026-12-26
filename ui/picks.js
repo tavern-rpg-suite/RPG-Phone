@@ -44,8 +44,14 @@ function positionPop(pop, btn) {
     const r = btn.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    pop.style.minWidth = `${Math.max(120, Math.round(r.width))}px`;
-    pop.style.maxWidth = `${Math.max(180, Math.min(340, vw - 16))}px`;
+    if (pop.querySelector('.has-desc') && r.width >= 180) {
+        pop.style.width = `${Math.round(r.width)}px`;
+        pop.style.minWidth = `${Math.round(r.width)}px`;
+        pop.style.maxWidth = `${Math.round(r.width)}px`;
+    } else {
+        pop.style.minWidth = `${Math.max(120, Math.round(r.width))}px`;
+        pop.style.maxWidth = `${Math.max(180, Math.min(340, vw - 16))}px`;
+    }
     const pr = pop.getBoundingClientRect();
     let left = r.left;
     if (left + pr.width > vw - 8) left = Math.max(8, r.right - pr.width);
@@ -90,7 +96,19 @@ function openSelectPop(sel, btn) {
         ob.className = 'rph-pick-opt' + (opt.selected ? ' active' : '');
         ob.setAttribute('role', 'option');
         ob.setAttribute('aria-selected', opt.selected ? 'true' : 'false');
-        ob.textContent = opt.textContent || opt.value;
+        const desc = (opt.dataset && opt.dataset.desc) ? String(opt.dataset.desc).trim() : '';
+        if (desc) {
+            ob.classList.add('has-desc');
+            const tt = document.createElement('span');
+            tt.className = 'rph-pick-opt-t';
+            tt.textContent = opt.textContent || opt.value;
+            const dd = document.createElement('small');
+            dd.className = 'rph-pick-opt-d';
+            dd.textContent = desc;
+            ob.append(tt, dd);
+        } else {
+            ob.textContent = opt.textContent || opt.value;
+        }
         ob.disabled = !!opt.disabled;
         ob.addEventListener('click', () => {
             if (opt.disabled) return;

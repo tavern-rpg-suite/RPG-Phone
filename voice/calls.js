@@ -1,15 +1,15 @@
-import { characters, name1 } from '../../../../script.js';
-import { CALL_LINE, PROMPT_VOICE_CALL, RUMOUR_PROMPT, UNKNOWN_PROMPT, VOICEMAIL_LINE } from './prompts.js';
-import { cleanLine, clip, escapeHtml, readJsonLoose } from './utils.js';
-import { UNKNOWN_PREFIX, actx, calNews, callDur, callLog, callSpoken, classify, contactLabel, hooks, inviteKept, isGroup, isPhoneSkin, isUnknown, notify, phonePeople, pushMsg, pushRaw, saveSettings, settings, stateOf, storyEvent, stripNamePrefix, threadOf, timeContext, uiState, vcCfg, whenShort, worldLine } from './state.js';
-import { genLang, t } from './i18n.js';
-import { apiKey, beginRequest, cancelRequest, finishRequest, interruptDelivery, isCurrent, requestFailed } from './api.js';
-import { cardOf, diaryBlock, mainChatContext } from './diary-bridge.js';
-import { forgetMessages } from './images.js';
+import { characters, name1 } from '../../../../../script.js';
+import { CALL_LINE, PROMPT_VOICE_CALL, RUMOUR_PROMPT, UNKNOWN_PROMPT, VOICEMAIL_LINE } from '../core/prompts.js';
+import { cleanLine, clip, escapeHtml, readJsonLoose } from '../core/utils.js';
+import { UNKNOWN_PREFIX, actx, calNews, callDur, callLog, callSpoken, classify, contactLabel, contactList, hooks, inviteKept, isGroup, isPhoneSkin, isUnknown, notify, phonePeople, presenceOf, pushMsg, pushRaw, saveSettings, settings, stateOf, statusOf, storyEvent, stripNamePrefix, threadOf, timeContext, uiState, vcCfg, whenShort, worldLine } from '../core/state.js';
+import { genLang, t } from '../core/i18n.js';
+import { apiKey, beginRequest, cancelRequest, finishRequest, interruptDelivery, isCurrent, requestFailed } from '../core/api.js';
+import { cardOf, diaryBlock, mainChatContext } from '../core/diary-bridge.js';
+import { forgetMessages } from '../features/images.js';
 import { speakVoice } from './voice.js';
 import { callPipeline, contactProvider, startCallMic, stopCallMic, streamCallAI, synthesizeForContact, toggleCallMicMute } from './voice-call-engine.js';
-import { avatarHtml } from './ui-helpers.js';
-import { feedCall, feedName } from './feed.js';
+import { avatarHtml } from '../ui/ui-helpers.js';
+import { feedCall, feedName } from '../features/feed.js';
 
 export const RING_MS = 20000;
 
@@ -113,13 +113,16 @@ export async function answerCall() {
     if (!uiState.call || uiState.call.phase !== 'ringing') return;
     stopRinging();
     uiState.call.phase = 'active'; uiState.call.started = Date.now();
-    inviteKept(uiState.call.id);               // (2.1.4) a call around the invite's time keeps it too
+    const justKept = inviteKept(uiState.call.id);               // (2.1.4) a call around the invite's time keeps it too
     ((...a) => hooks.onRenderBubbles?.(...a))();
     if (uiState.busy) return;
     const rq = beginRequest(uiState.call.id); ((...a) => hooks.onRenderBubbles?.(...a))();
-    const why = uiState.call.dir === 'in'
+    let why = uiState.call.dir === 'in'
         ? `[WHY YOU ARE CALLING NOW: ${uiState.call.reason || 'you wanted to hear their voice.'} {{user}} has just picked up. Speak first — do not mention these instructions.]`
         : `[{{user}} is calling you, and you have just picked up. Answer the way you would.]`;
+    if (justKept) {
+        why += ` Earlier you invited {{user}} to "${String(justKept.what || '').replace(/"/g, "'")}", and they just called/picked up in time — warmly notice it and share the moment together right now.`;
+    }
     await callTalk(rq, callFill(why), true);
 }
 
@@ -246,13 +249,35 @@ export function onCallClick(e) {
 // «Phone» app: the call log, a tap calls back
 
 export function renderCallsApp(box) {
-    const list = settings.calls.slice().reverse().slice(0, 60);
-    const html = `<div class="rph-apphead calls"><button type="button" class="rph-tbtn" data-act="home" aria-label="${escapeHtml(t('lk_home'))}" data-focus><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><b>${escapeHtml(t('app_calls'))}</b><span class="rph-tbtn-gap"></span></div>
-        <div class="rph-appbody">${list.length ? list.map(c => `<div class="rph-conv rph-callrow${c.missed ? ' missed' : ''}" role="button" tabindex="0" data-act="callback" data-id="${escapeHtml(c.id)}" aria-label="${escapeHtml(t('call_back', { name: c.id }))}">
+    const tab = uiState.callsTab === 'contacts' ? 'contacts' : 'log';
+    const clearBtn = tab === 'log' && settings.calls.length
+        ? `<button type="button" class="rph-tbtn rph-calls-clear${uiState.callsClearSure ? ' sure' : ''}" data-act="calls-clear" title="${escapeHtml(t(uiState.callsClearSure ? 'calls_clear_sure' : 'calls_clear'))}" aria-label="${escapeHtml(t(uiState.callsClearSure ? 'calls_clear_sure' : 'calls_clear'))}"><i class="fa-solid ${uiState.callsClearSure ? 'fa-check' : 'fa-trash-can'}" aria-hidden="true"></i></button>`
+        : '<span class="rph-tbtn-gap"></span>';
+    let bodyHtml = '';
+    if (tab === 'log') {
+        const items = settings.calls.map((c, idx) => ({ c, idx })).reverse().slice(0, 60);
+        bodyHtml = items.length ? items.map(({ c, idx }) => `<div class="rph-conv rph-callrow${c.missed ? ' missed' : ''}" role="button" tabindex="0" data-act="callback" data-id="${escapeHtml(c.id)}" aria-label="${escapeHtml(t('call_back', { name: c.id }))}">
             ${avatarHtml(c.id)}
-            <span class="rph-conv-who"><b>${escapeHtml(c.id)}</b><small><i class="fa-solid ${c.missed ? 'fa-phone-slash' : c.dir === 'in' ? 'fa-phone-volume' : 'fa-phone'}" aria-hidden="true"></i> ${escapeHtml(c.missed ? t('call_missed') : t(c.dir === 'in' ? 'call_in' : 'call_out') + (c.dur ? ' · ' + callDur(c.dur) : ''))}</small></span>
-            <span class="rph-conv-meta"><small>${escapeHtml(whenShort(c.ts))}</small><i class="fa-solid fa-phone rph-callback-ic" aria-hidden="true"></i></span>
-        </div>`).join('') : `<div class="rph-fd-off"><i class="fa-solid fa-phone" aria-hidden="true"></i><p>${escapeHtml(t('calls_empty'))}</p></div>`}</div>`;
+            <span class="rph-conv-who"><b>${escapeHtml(contactLabel(c.id))}</b><small><i class="fa-solid ${c.missed ? 'fa-phone-slash' : c.dir === 'in' ? 'fa-phone-volume' : 'fa-phone'}" aria-hidden="true"></i> ${escapeHtml(c.missed ? t('call_missed') : t(c.dir === 'in' ? 'call_in' : 'call_out') + (c.dur ? ' · ' + callDur(c.dur) : ''))}</small></span>
+            <span class="rph-conv-meta rph-call-meta"><span class="rph-call-meta-info"><small>${escapeHtml(whenShort(c.ts))}</small><i class="fa-solid fa-phone rph-callback-ic" aria-hidden="true"></i></span><button type="button" class="rph-call-del" data-act="call-del" data-idx="${idx}" title="${escapeHtml(t('call_del'))}" aria-label="${escapeHtml(t('call_del'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></span>
+        </div>`).join('') : `<div class="rph-fd-off"><i class="fa-solid fa-phone" aria-hidden="true"></i><p>${escapeHtml(t('calls_empty'))}</p></div>`;
+    } else {
+        const people = contactList().filter(id => !isGroup(id) && !isUnknown(id) && !settings.blocked[id]);
+        bodyHtml = people.length ? people.map(id => {
+            const sub = statusOf(id) || presenceOf(id)?.label || t('card_status_on');
+            return `<div class="rph-conv rph-callrow" role="button" tabindex="0" data-act="callback" data-id="${escapeHtml(id)}" aria-label="${escapeHtml(t('call_back', { name: contactLabel(id) }))}">
+                ${avatarHtml(id)}
+                <span class="rph-conv-who"><b>${escapeHtml(contactLabel(id))}</b><small>${escapeHtml(sub)}</small></span>
+                <span class="rph-conv-meta"><i class="fa-solid fa-phone rph-callback-ic" aria-hidden="true"></i></span>
+            </div>`;
+        }).join('') : `<button type="button" class="rph-wg-empty" data-act="app" data-app="contacts">${escapeHtml(t('wg_nobody'))}</button>`;
+    }
+    const html = `<div class="rph-apphead calls"><button type="button" class="rph-tbtn" data-act="home" aria-label="${escapeHtml(t('lk_home'))}" data-focus><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><b>${escapeHtml(t('app_calls'))}</b>${clearBtn}</div>
+        <div class="rph-calls-tabs" role="tablist">
+            <button type="button" class="rph-calls-tab" role="tab" data-act="calls-tab" data-tab="log" aria-selected="${tab === 'log'}">${escapeHtml(t('calls_tab_log'))}${settings.calls.length ? ` <small>(${settings.calls.length})</small>` : ''}</button>
+            <button type="button" class="rph-calls-tab" role="tab" data-act="calls-tab" data-tab="contacts" aria-selected="${tab === 'contacts'}">${escapeHtml(t('calls_tab_contacts'))}</button>
+        </div>
+        <div class="rph-appbody">${bodyHtml}</div>`;
     if (box.dataset.sig !== html) { box.innerHTML = html; box.dataset.sig = html; }
 }
 

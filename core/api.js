@@ -1,4 +1,4 @@
-import { extension_settings } from '../../../extensions.js';
+import { extension_settings } from '../../../../extensions.js';
 import { isLocalEndpoint, normalizeBase } from './utils.js';
 import { MODULE_NAME, hooks, isGroup, pushMsg, settings, uiState } from './state.js';
 import { t } from './i18n.js';

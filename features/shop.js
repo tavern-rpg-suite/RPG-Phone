@@ -1,11 +1,11 @@
-import { name1 } from '../../../../script.js';
-import { GIFT_LINE, SHOP_PROMPT } from './prompts.js';
-import { escapeHtml, readJsonLoose, ymd } from './utils.js';
-import { WALLET_CAP, WALLET_DAILY, contactLabel, contactMembers, conversations, dailySparks, hooks, isGroup, isUnknown, openContact, phonePeople, pushRaw, saveSettings, settings, shopItemsOf, uiState, whenShort, worldLine } from './state.js';
-import { genLang, t } from './i18n.js';
-import { apiKey, beginRequest, deliverReply, finishRequest, isCurrent, requestFailed } from './api.js';
-import { mainChatContext } from './diary-bridge.js';
-import { avatarHtml } from './ui-helpers.js';
+import { name1 } from '../../../../../script.js';
+import { GIFT_LINE, SHOP_PROMPT } from '../core/prompts.js';
+import { escapeHtml, readJsonLoose, ymd } from '../core/utils.js';
+import { WALLET_CAP, WALLET_DAILY, contactLabel, contactMembers, conversations, dailySparks, hooks, isGroup, isUnknown, openContact, phonePeople, pushRaw, saveSettings, settings, shopItemsOf, uiState, whenShort, worldLine } from '../core/state.js';
+import { genLang, t } from '../core/i18n.js';
+import { apiKey, beginRequest, deliverReply, finishRequest, isCurrent, requestFailed } from '../core/api.js';
+import { mainChatContext } from '../core/diary-bridge.js';
+import { avatarHtml } from '../ui/ui-helpers.js';
 import { feedCall } from './feed.js';
 
 export async function makeShop() {

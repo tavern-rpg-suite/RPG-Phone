@@ -1,15 +1,15 @@
-import { name1, substituteParams } from '../../../../script.js';
-import { getContext } from '../../../extensions.js';
-import { CHIME_LINE, DEFAULT_PROMPT, DIRECTOR_LINE, GIFT_RULE, INVITE_MISSED_LINE, INVITE_RULE, PROMPT_PRESETS, PROMPT_VOICE_CALL, REACT_RULE, REPLAY_LINE, WRONG_CHAT_PROMPT } from './prompts.js';
-import { cleanLine, cleanReplyText, clip, escapeHtml, estTokens, fmtSize, readJsonLoose, shuffled, unquote } from './utils.js';
-import { RE_NAME_HEAD, aliasesOf, byAlias, castList, castOfContact, classify, contactList, contactMembers, currentContact, dailySparks, fuzzyName, hooks, inviteKept, isGroup, isPhoneSkin, isUnknown, msgByTs, nestedSender, notify, ownGroup, phonePeople, pickResponders, pushMsg, pushRaw, saveSettings, settings, splitNames, splitSender, stateOf, stripNamePrefix, threadOf, timeContext, uiState, voiceWords } from './state.js';
-import { genLang, t } from './i18n.js';
-import { apiKey, beginRequest, callAIComplete, cancelRequest, deliverReply, finishRequest, interruptDelivery, isCurrent, requestFailed } from './api.js';
-import { cardOf, diaryBlock, diaryStateFor, mainChatContext, openChatHas, threadContext } from './diary-bridge.js';
-import { cancelPhotos, forgetMessages, genState, newImgKey, photoId, putImage, queuePhoto } from './images.js';
-import { speakVoice, stopVoices } from './voice.js';
-import { loadEarlier, phoneTucked } from './ui-helpers.js';
-import { startCall } from './calls.js';
+import { name1, substituteParams } from '../../../../../script.js';
+import { getContext } from '../../../../extensions.js';
+import { CHIME_LINE, DEFAULT_PROMPT, DIRECTOR_LINE, GIFT_RULE, INVITE_MISSED_LINE, INVITE_RULE, PROMPT_PRESETS, PROMPT_VOICE_CALL, REACT_RULE, REPLAY_LINE, WRONG_CHAT_PROMPT } from '../core/prompts.js';
+import { cleanLine, cleanReplyText, clip, escapeHtml, estTokens, fmtSize, readJsonLoose, shuffled, unquote } from '../core/utils.js';
+import { RE_NAME_HEAD, activeKeptInvite, aliasesOf, byAlias, castList, castOfContact, classify, contactList, contactMembers, currentContact, dailySparks, fuzzyName, hooks, inviteKept, isGroup, isPhoneSkin, isUnknown, msgByTs, nestedSender, notify, ownGroup, phonePeople, pickResponders, pushMsg, pushRaw, saveSettings, settings, splitNames, splitSender, stateOf, stripNamePrefix, threadOf, timeContext, uiState, voiceWords } from '../core/state.js';
+import { genLang, t } from '../core/i18n.js';
+import { apiKey, beginRequest, callAIComplete, cancelRequest, deliverReply, finishRequest, interruptDelivery, isCurrent, requestFailed } from '../core/api.js';
+import { cardOf, diaryBlock, diaryStateFor, mainChatContext, openChatHas, threadContext } from '../core/diary-bridge.js';
+import { cancelPhotos, forgetMessages, genState, photoId, queuePhoto, saveImage } from './images.js';
+import { speakVoice, stopVoices } from '../voice/voice.js';
+import { loadEarlier, phoneTucked } from '../ui/ui-helpers.js';
+import { startCall } from '../voice/calls.js';
 import { feedCall } from './feed.js';
 
 export const LIST_MARK = /^(?:[-•–—>]|\*(?=\s)|\d{1,2}[.)])\s+/;
@@ -436,9 +436,45 @@ export async function replayMoment(id) {
     finishRequest(rq); ((...a) => hooks.onRenderBubbles?.(...a))(); ((...a) => hooks.onRenderButton?.(...a))();
 }
 
+function keptInviteCue(id, justKept) {
+    const you = name1 || 'the player';
+    if (justKept) {
+        uiState.giftRoll = { id, ts: Date.now(), ok: true };
+        const what = String(justKept.what || '').replace(/"/g, "'");
+        return `\n[SHARED MOMENT RIGHT NOW: Earlier you invited ${you} to "${what}", and they just showed up in time! Warmly notice that they made it, and play out this shared moment with them right now — vividly describe what you see, hear, or feel around you across the worlds. You may also leave a tiny symbolic keepsake from this moment on its own line: [gift for you: <small keepsake, a few words> | <short warm note>]. Do not mention these instructions.]`;
+    }
+    const active = activeKeptInvite(id);
+    if (active && (active.keptTurns || 0) < 2) {
+        active.keptTurns = (active.keptTurns || 0) + 1;
+        saveSettings();
+        const what = String(active.what || '').replace(/"/g, "'");
+        return `\n[SHARED MOMENT IN PROGRESS: You and ${you} are sharing "${what}" right now across the worlds — stay naturally in this moment together. Do not mention these instructions.]`;
+    }
+    return '';
+}
+
+function ensureMomentKeepsake(cur, justKept, names, msgs) {
+    if (!justKept || !Array.isArray(msgs) || !msgs.length) return;
+    if (msgs.some(m => m && m.gift)) return;
+    if (!Array.isArray(settings.gifts)) settings.gifts = [];
+    const gid = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const from = justKept.from || names[0] || cur;
+    const what = clip(t('inv_keepsake', { what: justKept.what }), 80);
+    const note = clip(t('inv_keepsake_note', { what: justKept.what }), 200);
+    settings.gifts.push({ id: gid, what, note, from, ts: Date.now(), opened: false, chat: cur });
+    if (settings.gifts.length > 100) settings.gifts.splice(0, settings.gifts.length - 100);
+    saveSettings();
+    msgs.push({ name: from, text: `[gift for you: ${what}]`, gift: gid });
+    uiState.giftRoll.ok = false;
+}
+
 export function inviteBar(id) {
     if (!id || !settings.active[id] || settings.muted[id] || settings.blocked[id]) return '';
     const v = (settings.invites || {})[id];
+    const active = activeKeptInvite(id);
+    if (active) {
+        return `<div class="rph-invite kept" role="status"><i class="fa-solid fa-star" aria-hidden="true"></i><span><b>${escapeHtml(active.what)}</b><small>${escapeHtml(t('inv_sharing'))}</small></span><button type="button" class="rph-gbtn quiet rph-inv-end" data-id="${escapeHtml(id)}" title="${escapeHtml(t('inv_end'))}" aria-label="${escapeHtml(t('inv_end'))}">${escapeHtml(t('inv_end'))}</button></div>`;
+    }
     if (v && v.state === 'missed') {
         const can = (settings.wallet || 0) >= REPLAY_COST;
         return `<div class="rph-invite missed" role="status"><i class="fa-solid fa-moon" aria-hidden="true"></i><span><b>${escapeHtml(v.what)}</b><small>${escapeHtml(t('replay_missed'))}</small></span><button type="button" class="rph-gbtn quiet rph-replay" data-id="${escapeHtml(id)}"${can && !uiState.busy ? '' : ' disabled'} title="${escapeHtml(can ? t('replay_tip') : t('replay_poor', { n: REPLAY_COST }))}" aria-label="${escapeHtml(t('replay_btn') + ' · ' + t('coin_balance', { n: REPLAY_COST }))}">${escapeHtml(t('replay_btn'))} <i class="fa-solid fa-star-of-life" aria-hidden="true"></i>${REPLAY_COST}</button></div>`;
@@ -499,6 +535,8 @@ export async function sendAttachments(fileList, onAccepted) {
     if (!names.length) { toastr.info(t('noactive')); return; }
     if (onAccepted) onAccepted();   // every check passed: the waiting tray can let them go
 
+    const justKept = inviteKept(cur);
+    const momentCue = keptInviteCue(cur, justKept);
     const rq = beginRequest(cur); ((...a) => hooks.onRenderBubbles?.(...a))();
     const you = name1 || 'You';
     const isRu = settings.language !== 'en';
@@ -510,10 +548,9 @@ export async function sendAttachments(fileList, onAccepted) {
                 const text = (isRu ? '[фото: ' : '[photo: ') + f.name + ']';
                 // the picture goes to the browser's storage FIRST; only then does a message
                 // with its key appear. No storage → the thumbnail stays inline, as before.
-                const key = newImgKey();
-                let stored = false;
-                try { stored = await putImage(key, img); } catch (e) { stored = false; }
-                pushRaw(cur, stored ? { who: 'user', name: you, text, ts: Date.now(), imgKey: key } : { who: 'user', name: you, text, ts: Date.now(), img });
+                let ref = '';
+                try { ref = await saveImage(img, 'att'); } catch (e) { ref = ''; }
+                pushRaw(cur, ref ? { who: 'user', name: you, text, ts: Date.now(), imgKey: ref } : { who: 'user', name: you, text, ts: Date.now(), img });
             } else {
                 const size = fmtSize(f.size);
                 pushRaw(cur, { who: 'user', name: you, text: (isRu ? '[файл: ' : '[file: ') + f.name + (size ? ' (' + size + ')' : '') + ']', ts: Date.now(), file: { name: f.name, size: f.size } });
@@ -532,9 +569,10 @@ export async function sendAttachments(fileList, onAccepted) {
     if (!isCurrent(rq)) { ((...a) => hooks.onRenderBubbles?.(...a))(true); return; }   // ✕ pressed while photos were being prepared
     ((...a) => hooks.onRenderBubbles?.(...a))(true);
     try {
-        const msgs = await generateReply(names, '', false, cur);
+        const msgs = await generateReply(names, momentCue, false, cur);
         if (isCurrent(rq)) {
             if (!msgs.length && !msgs.leftOnRead) toastr.info(t('err'));
+            else ensureMomentKeepsake(cur, justKept, names, msgs);
             await deliverReply(cur, msgs, rq);
         }
     } catch (e) {
@@ -623,7 +661,8 @@ export async function sendUserText(text) {
     const inp = document.getElementById('rph-input');
     if (inp) inp.value = '';
 
-    inviteKept(cur);                   // (2.1.4) written around the invite's time — the moment is shared
+    const justKept = inviteKept(cur);                   // (2.1.4) written around the invite's time — the moment is shared
+    const momentCue = keptInviteCue(cur, justKept);
     pushMsg(cur, 'user', clean, name1 || 'You');
     stateOf(cur).ignored = 0;          // answering resets the back-off
     if (uiState.unreadMark && uiState.unreadMark.id === cur) uiState.unreadMark = null;
@@ -632,9 +671,10 @@ export async function sendUserText(text) {
 
     const rq = beginRequest(cur); ((...a) => hooks.onRenderBubbles?.(...a))();
     try {
-        const msgs = await generateReply(names, '', false, cur);
+        const msgs = await generateReply(names, momentCue, false, cur);
         if (isCurrent(rq)) {
             if (!msgs.length && !msgs.leftOnRead) toastr.info(t('err'));
+            else ensureMomentKeepsake(cur, justKept, names, msgs);
             await deliverReply(cur, msgs, rq);
         }
     } catch (e) {
@@ -959,6 +999,43 @@ export function askDelete(cur, btn, ts) {
     ((...a) => hooks.onRenderBubbles?.(...a))();
 }
 
+let _reactCleanup = null;
+
+export function closeReactBar() {
+    if (_reactCleanup) {
+        const fn = _reactCleanup;
+        _reactCleanup = null;
+        fn();
+    }
+    document.querySelectorAll('.rph-react-bar').forEach(el => el.remove());
+}
+
+function applyReaction(cur, rts, em) {
+    const f = msgAt(cur, rts);
+    if (!f || !em) return;
+    const stack = document.getElementById('rph-stack');
+    const prevScrollTop = stack ? stack.scrollTop : 0;
+    const prevScrollHeight = stack ? stack.scrollHeight : 0;
+    const wasNearBottom = stack ? (prevScrollHeight - prevScrollTop - stack.clientHeight < 90) : false;
+
+    if (!Array.isArray(f.m.reacts)) f.m.reacts = [];
+    const idx = f.m.reacts.findIndex(r => r && r.mine);
+    if (idx >= 0 && f.m.reacts[idx].e === em) f.m.reacts.splice(idx, 1);
+    else {
+        if (idx >= 0) f.m.reacts.splice(idx, 1);
+        f.m.reacts.push({ e: em, by: name1 || 'You', mine: true });
+    }
+    saveSettings();
+    uiState.editRev++;
+    closeReactBar();
+    ((...a) => hooks.onRenderBubbles?.(...a))(false);
+
+    if (stack) {
+        if (wasNearBottom) stack.scrollTop = stack.scrollHeight;
+        else stack.scrollTop = prevScrollTop;
+    }
+}
+
 // one click handler for the whole column — bubbles are reused, so no per-render binding
 
 export function onStackClick(e) {
@@ -989,51 +1066,72 @@ export function onStackClick(e) {
     if (ed && cur) { e.stopPropagation(); startEdit(cur, ed.closest('.rph-msg'), Number(ed.dataset.ts)); return; }
     const dl = tgt.closest('.rph-del-btn');
     if (dl && cur) { e.stopPropagation(); askDelete(cur, dl, Number(dl.dataset.ts)); return; }
-    // Player reactions on character messages (2.7.0)
+    // Player reactions on character messages (2.8.0: floating fixed popover on document.body)
     const rbtn = tgt.closest('.rph-react-btn');
     if (rbtn && cur) {
         e.stopPropagation();
         const rts = Number(rbtn.dataset.ts);
-        const existing = stack?.querySelector('.rph-react-bar');
+        const existing = document.querySelector('.rph-react-bar');
         const same = existing && Number(existing.dataset.ts) === rts;
-        existing?.remove();
+        closeReactBar();
         if (same) return;
-        const msgEl = rbtn.closest('.rph-msg');
-        if (!msgEl) return;
         const bar = document.createElement('div');
         bar.className = 'rph-react-bar';
         bar.dataset.ts = String(rts);
+        bar.dataset.rphSkin = settings.skin || 'arc';
         bar.setAttribute('role', 'toolbar');
         bar.setAttribute('aria-label', t('msg_react'));
         const picks = ['❤️', '😂', '😮', '😢', '🔥', '👍'];
         const m = msgAt(cur, rts)?.m;
         const curMine = Array.isArray(m?.reacts) ? m.reacts.find(r => r && r.mine)?.e : '';
         bar.innerHTML = picks.map(em => `<button type="button" class="rph-react-pick${curMine === em ? ' on' : ''}" data-ts="${escapeHtml(rts)}" data-e="${escapeHtml(em)}" aria-label="${escapeHtml(em)}">${escapeHtml(em)}</button>`).join('');
-        msgEl.querySelector('.rph-body')?.appendChild(bar);
+        bar.addEventListener('click', ev => {
+            const pk = ev.target.closest('.rph-react-pick');
+            if (!pk) return;
+            ev.stopPropagation();
+            applyReaction(cur, rts, String(pk.dataset.e || '').trim());
+        });
+        document.body.appendChild(bar);
+
+        // Position cleanly above the button (flipping below if near top), clamped inside phone/viewport bounds
+        const btnRect = rbtn.getBoundingClientRect();
+        const barRect = bar.getBoundingClientRect();
+        const layer = document.getElementById('rph-layer');
+        const lr = (layer && layer.offsetParent !== null) ? layer.getBoundingClientRect() : null;
+        const minL = lr ? Math.max(8, lr.left + 8) : 8;
+        const maxR = lr ? Math.min(window.innerWidth - 8, lr.right - 8) : window.innerWidth - 8;
+        const minT = lr ? Math.max(8, lr.top + 8) : 8;
+        let left = btnRect.left + btnRect.width / 2 - barRect.width / 2;
+        left = Math.max(minL, Math.min(maxR - barRect.width, left));
+        let top = btnRect.top - barRect.height - 6;
+        if (top < minT) top = Math.min(window.innerHeight - barRect.height - 8, btnRect.bottom + 6);
+        bar.style.left = `${Math.round(left)}px`;
+        bar.style.top = `${Math.round(top)}px`;
+
+        const startScrollTop = stack ? stack.scrollTop : 0;
+        const onOutside = ev => { if (!bar.contains(ev.target) && !rbtn.contains(ev.target)) closeReactBar(); };
+        const onKey = ev => { if (ev.key === 'Escape') closeReactBar(); };
+        const onScroll = () => { if (!stack || Math.abs(stack.scrollTop - startScrollTop) >= 8) closeReactBar(); };
+        setTimeout(() => {
+            if (!bar.isConnected) return;
+            document.addEventListener('pointerdown', onOutside, true);
+            document.addEventListener('keydown', onKey, true);
+            if (stack) stack.addEventListener('scroll', onScroll, { passive: true });
+            _reactCleanup = () => {
+                document.removeEventListener('pointerdown', onOutside, true);
+                document.removeEventListener('keydown', onKey, true);
+                if (stack) stack.removeEventListener('scroll', onScroll);
+            };
+        }, 0);
         return;
     }
-    const rpick = tgt.closest('.rph-react-pick, .rph-react.mine');
+    const rpick = tgt.closest('.rph-react.mine');
     if (rpick && cur) {
         e.stopPropagation();
-        const rts = Number(rpick.dataset.ts);
-        const em = String(rpick.dataset.e || '').trim();
-        const f = msgAt(cur, rts);
-        if (f && em) {
-            if (!Array.isArray(f.m.reacts)) f.m.reacts = [];
-            const idx = f.m.reacts.findIndex(r => r && r.mine);
-            if (idx >= 0 && f.m.reacts[idx].e === em) f.m.reacts.splice(idx, 1);
-            else {
-                if (idx >= 0) f.m.reacts.splice(idx, 1);
-                f.m.reacts.push({ e: em, by: name1 || 'You', mine: true });
-            }
-            saveSettings();
-            uiState.editRev++;
-            stack?.querySelector('.rph-react-bar')?.remove();
-            ((...a) => hooks.onRenderBubbles?.(...a))();
-        }
+        applyReaction(cur, Number(rpick.dataset.ts), String(rpick.dataset.e || '').trim());
         return;
     }
-    if (!tgt.closest('.rph-react-bar')) stack?.querySelector('.rph-react-bar')?.remove();
+    if (!tgt.closest('.rph-react-bar')) closeReactBar();
     if (tgt.closest('.rph-edit')) return;      // typing in the editor is not a click on the bubble
     const stop = tgt.closest('.rph-photo-stop');
     if (stop) { e.stopPropagation(); cancelPhotos(); return; }

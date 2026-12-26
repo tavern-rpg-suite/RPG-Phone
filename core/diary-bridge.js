@@ -1,5 +1,5 @@
-import { characters, name1 } from '../../../../script.js';
-import { extension_settings, getContext } from '../../../extensions.js';
+import { characters, name1 } from '../../../../../script.js';
+import { extension_settings, getContext } from '../../../../extensions.js';
 import { BRIEF_PROMPT } from './prompts.js';
 import { cardNorm, cleanLine, cleanReplyText, clip, dateLabel, escapeHtml, estTokens, textHash } from './utils.js';
 import { contactLabel, contactList, contactMembers, currentContact, saveSettings, settings, threadOf, timeContext, uiState } from './state.js';

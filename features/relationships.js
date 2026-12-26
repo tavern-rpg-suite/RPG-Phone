@@ -1,13 +1,13 @@
-import { name1 } from '../../../../script.js';
-import { CATCHUP_PROMPT, GROUP_IDLE_LINE, MOMENTS_PROMPT, PAIR_PROMPT, WARM_GROUP_PROMPT } from './prompts.js';
-import { cleanLine, clip, escapeHtml, readJsonLoose, shuffled, textHash } from './utils.js';
-import { FEED_MAX, MOMENT_KINDS, callDur, callLog, castList, castOfContact, contactLabel, contactList, contactMembers, createGroup, currentContact, feedStore, feedTies, hooks, isGroup, isPhoneSkin, isUnknown, notify, openContact, pairKey, pairOf, pairStamp, phonePeople, pickResponders, pushMsg, pushRaw, relData, relFill, saveSettings, settings, shownInLists, talkOf, talkWord, threadOf, timeContext, uiState, worldLine } from './state.js';
-import { genLang, t } from './i18n.js';
-import { apiKey, beginRequest, deliverReply, finishRequest, isCurrent } from './api.js';
-import { cardOf } from './diary-bridge.js';
+import { name1 } from '../../../../../script.js';
+import { CATCHUP_PROMPT, GROUP_IDLE_LINE, MOMENTS_PROMPT, PAIR_PROMPT, WARM_GROUP_PROMPT } from '../core/prompts.js';
+import { cleanLine, clip, escapeHtml, readJsonLoose, shuffled, textHash } from '../core/utils.js';
+import { FEED_MAX, MOMENT_KINDS, callDur, callLog, castList, castOfContact, contactLabel, contactList, contactMembers, createGroup, currentContact, feedStore, feedTies, hooks, isGroup, isPhoneSkin, isUnknown, notify, openContact, pairKey, pairOf, pairStamp, phonePeople, pickResponders, pushMsg, pushRaw, relData, relFill, saveSettings, settings, shownInLists, talkOf, talkWord, threadOf, timeContext, uiState, worldLine } from '../core/state.js';
+import { genLang, t } from '../core/i18n.js';
+import { apiKey, beginRequest, deliverReply, finishRequest, isCurrent } from '../core/api.js';
+import { cardOf } from '../core/diary-bridge.js';
 import { dropImages } from './images.js';
-import { GEMINI_VOICES, VOICE_MANNERS, voicePin } from './voice.js';
-import { avatarHtml, cardPortrait, imgTag, phoneTucked } from './ui-helpers.js';
+import { GEMINI_VOICES, VOICE_MANNERS, voicePin } from '../voice/voice.js';
+import { avatarHtml, cardPortrait, imgTag, phoneTucked } from '../ui/ui-helpers.js';
 import { feedCall, feedFill, feedName } from './feed.js';
 
 export function relationHtml(n) {

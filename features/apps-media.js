@@ -1,12 +1,13 @@
-import { name1 } from '../../../../script.js';
-import { BIRTHDAY_PROMPT, MAIL_PROMPT, SONGS_PROMPT } from './prompts.js';
-import { cardNorm, cleanLine, clip, escapeHtml, readJsonLoose, rng, seedOf, textHash, ymd } from './utils.js';
-import { IMG_PREFIX, MAIL_KINDS, cardChar, classify, contactLabel, contactList, contactMembers, conversations, feedStore, hooks, isPhoneSkin, mapBridge, notify, openContact, phonePeople, pushRaw, saveSettings, settings, storyEvent, storyWorld, stripNamePrefix, timeContext, uiState, whenShort, worldLine } from './state.js';
-import { genLang, t } from './i18n.js';
-import { apiKey } from './api.js';
-import { cardOf, diaryBlock, mainChatContext } from './diary-bridge.js';
+import { name1 } from '../../../../../script.js';
+import { BIRTHDAY_PROMPT, MAIL_PROMPT, SONGS_PROMPT } from '../core/prompts.js';
+import { cardNorm, cleanLine, clip, escapeHtml, readJsonLoose, rng, seedOf, textHash, ymd } from '../core/utils.js';
+import { MAIL_KINDS, cardChar, classify, contactLabel, contactList, contactMembers, conversations, feedStore, hooks, isPhoneSkin, isStoredImg, mapBridge, notify, openContact, phonePeople, pushRaw, saveSettings, settings, storyEvent, storyWorld, stripNamePrefix, timeContext, uiState, whenShort, worldLine } from '../core/state.js';
+import { genLang, t } from '../core/i18n.js';
+import { apiKey } from '../core/api.js';
+import { cardOf, diaryBlock, mainChatContext } from '../core/diary-bridge.js';
 import { cardFor, dropImages, imageUrl } from './images.js';
-import { avatarHtml, imgTag } from './ui-helpers.js';
+import { avatarHtml, imgTag } from '../ui/ui-helpers.js';
+import { enhanceSelects } from '../ui/picks.js';
 import { feedCall } from './feed.js';
 
 export function galleryItems() {
@@ -14,7 +15,7 @@ export function galleryItems() {
     for (const id of Object.keys(settings.threads || {})) {
         for (const m of settings.threads[id] || []) {
             const key = m.who === 'char' ? m.gen : m.imgKey;
-            if (typeof key !== 'string' || !key.startsWith(IMG_PREFIX)) continue;
+            if (!isStoredImg(key)) continue;
             const k = classify(m.text);
             out.push({ key, who: m.who === 'user' ? (name1 || t('pv_you')) : m.name, mine: m.who === 'user', ts: m.ts, caption: k.caption || stripNamePrefix(k.text || '', m.name), where: id, src: 'chat' });
         }
@@ -63,8 +64,10 @@ export function renderGalleryApp(box) {
         </div>` : ''}`;
     if (box.dataset.sig === html) return;
     const sc = box.querySelector('.rph-appbody'); const top = sc ? sc.scrollTop : 0;
+    const keepChipsLeft = box.querySelector('.rph-gal-chips')?.scrollLeft || 0;
     box.innerHTML = html; box.dataset.sig = html;
     const nsc = box.querySelector('.rph-appbody'); if (nsc) nsc.scrollTop = top;
+    const nc = box.querySelector('.rph-gal-chips'); if (nc && keepChipsLeft) nc.scrollLeft = keepChipsLeft;
     box.querySelectorAll('img.rph-img[data-key]:not([src])').forEach(async im => { const u = await imageUrl(im.dataset.key); if (u && im.isConnected) im.src = u; });
     // the open picture holds the focus, so the arrows and Escape reach it; closed, the focus goes back to its cell
     const view = box.querySelector('.rph-gal-view');
@@ -183,10 +186,21 @@ export function renderCalendarApp(box) {
     const marks = new Set(settings.reminders.map(r => r.date));
     for (const n of Object.keys(settings.birthdays)) { const b = settings.birthdays[n]; if (b && b.day) marks.add(uiState.calMonth.y + '-' + String(b.month).padStart(2, '0') + '-' + String(b.day).padStart(2, '0')); }
     const today = ymd(now);
-    const cells = [...Array(lead)].map(() => '<span class="rph-cal-d empty"></span>').join('') + [...Array(days)].map((_, i) => { const d = ymd(new Date(uiState.calMonth.y, uiState.calMonth.m, i + 1)); return `<button type="button" class="rph-cal-d${d === today ? ' today' : ''}${marks.has(d) ? ' mark' : ''}" data-cal="day" data-d="${d}" aria-label="${escapeHtml(new Date(uiState.calMonth.y, uiState.calMonth.m, i + 1).toLocaleDateString(loc, { day: 'numeric', month: 'long' }))}">${i + 1}</button>`; }).join('');
-    const w = storyWorld(), ev = storyEvent();
     const ed = uiState.calEdit && uiState.calEdit !== 'new' ? settings.reminders.find(r => r.id === uiState.calEdit) : null;
     if (uiState.calEdit && uiState.calEdit !== 'new' && !ed) uiState.calEdit = null;
+    const pickedDate = ed ? ed.date : ((uiState.calEdit === 'new' && box.dataset.pick) || today);
+    const curTime = ed ? String(ed.time || '') : '';
+    const [curHH, curMM] = /^\d\d:\d\d$/.test(curTime) ? curTime.split(':') : ['', '00'];
+    const pickedLabel = (() => {
+        const [py, pm, pd] = pickedDate.split('-').map(Number);
+        const dt = (py && pm && pd) ? new Date(py, pm - 1, pd) : now;
+        return dt.toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' });
+    })();
+    const mmOpts = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
+    if (curMM && /^\d\d$/.test(curMM) && !mmOpts.includes(curMM)) mmOpts.push(curMM);
+    mmOpts.sort();
+    const cells = [...Array(lead)].map(() => '<span class="rph-cal-d empty"></span>').join('') + [...Array(days)].map((_, i) => { const d = ymd(new Date(uiState.calMonth.y, uiState.calMonth.m, i + 1)); return `<button type="button" class="rph-cal-d${d === today ? ' today' : ''}${uiState.calEdit && d === pickedDate ? ' picked' : ''}${marks.has(d) ? ' mark' : ''}" data-cal="day" data-d="${d}" aria-label="${escapeHtml(new Date(uiState.calMonth.y, uiState.calMonth.m, i + 1).toLocaleDateString(loc, { day: 'numeric', month: 'long' }))}">${i + 1}</button>`; }).join('');
+    const w = storyWorld(), ev = storyEvent();
     const up = calUpcoming().slice(0, 12);
     const people = phonePeople().filter(n => cardChar(n));
     const missingBd = people.filter(n => settings.birthdays[n]?.stamp !== cardStamp(n)).length;
@@ -197,8 +211,24 @@ export function renderCalendarApp(box) {
             <div class="rph-cal-head"><button type="button" class="rph-tbtn" data-cal="prev" aria-label="${escapeHtml(t('cal_prev'))}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><b>${escapeHtml(title.charAt(0).toUpperCase() + title.slice(1))}</b><button type="button" class="rph-tbtn" data-cal="next" aria-label="${escapeHtml(t('cal_next'))}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button></div>
             <div class="rph-cal-grid">${wd.map(x => `<span class="rph-cal-wd">${escapeHtml(x)}</span>`).join('')}${cells}</div>
             ${uiState.calEdit ? `<div class="rph-cal-form">
-                <input type="date" class="text_pole rph-cal-date" aria-label="${escapeHtml(t('cal_date'))}" value="${escapeHtml(ed ? ed.date : (uiState.calEdit === 'new' && box.dataset.pick) || today)}">
-                <input type="time" class="text_pole rph-cal-time" aria-label="${escapeHtml(t('cal_time'))}" value="${escapeHtml(ed ? ed.time : '')}">
+                <input type="hidden" class="rph-cal-date" value="${escapeHtml(pickedDate)}">
+                <div class="rph-cal-date-row" aria-label="${escapeHtml(t('cal_date'))}">
+                    <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                    <span class="rph-cal-date-val">${escapeHtml(pickedLabel)}</span>
+                    <button type="button" class="rph-tbtn rph-cal-step" data-cal="day-prev" aria-label="${escapeHtml(t('cal_prev'))}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+                    <button type="button" class="rph-tbtn rph-cal-step" data-cal="day-next" aria-label="${escapeHtml(t('cal_next'))}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+                </div>
+                <div class="rph-cal-time-row" aria-label="${escapeHtml(t('cal_time'))}">
+                    <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                    <select class="text_pole rph-cal-hh" aria-label="${escapeHtml(t('cal_time'))}">
+                        <option value=""${!curHH ? ' selected' : ''}>—</option>
+                        ${[...Array(24)].map((_, h) => { const hs = String(h).padStart(2, '0'); return `<option value="${hs}"${curHH === hs ? ' selected' : ''}>${hs}</option>`; }).join('')}
+                    </select>
+                    <span class="rph-cal-colon" aria-hidden="true">:</span>
+                    <select class="text_pole rph-cal-mm" aria-label="${escapeHtml(t('cal_time'))}">
+                        ${mmOpts.map(ms => `<option value="${ms}"${curMM === ms ? ' selected' : ''}>${ms}</option>`).join('')}
+                    </select>
+                </div>
                 <input type="text" class="text_pole rph-cal-text" maxlength="160" placeholder="${escapeHtml(t('cal_text_ph'))}" aria-label="${escapeHtml(t('cal_text_ph'))}" value="${escapeHtml(ed ? ed.text : '')}">
                 <div class="rph-grp-btns">${ed ? `<button type="button" class="rph-gbtn danger" data-cal="del">${escapeHtml(t('grp_del'))}</button>` : ''}<span class="rph-grp-gap"></span><button type="button" class="rph-gbtn quiet" data-cal="cancel">${escapeHtml(t('grp_cancel'))}</button><button type="button" class="rph-gbtn main" data-cal="save">${escapeHtml(t(ed ? 'grp_save' : 'grp_create'))}</button></div>
             </div>` : ''}
@@ -215,10 +245,11 @@ export function renderCalendarApp(box) {
             ${people.length ? `<button type="button" class="rph-gbtn quiet rph-cal-bd" data-cal="bd" title="${escapeHtml(t('cost_n', { n: Math.min(8, missingBd) }))}"${uiState.calBusy || !missingBd ? ' disabled' : ''}>${escapeHtml(uiState.calBusy ? t('cal_bd_busy') : missingBd ? t('cal_bd_btn') : t('cal_bd_done'))}</button>` : ''}
         </div>`;
     if (box.dataset.sig === html) return;
-    const keepVals = uiState.calEdit ? ['.rph-cal-date', '.rph-cal-time', '.rph-cal-text'].map(q => box.querySelector(q)?.value) : null;
+    const keepVals = uiState.calEdit ? ['.rph-cal-hh', '.rph-cal-mm', '.rph-cal-text'].map(q => box.querySelector(q)?.value) : null;
     box.innerHTML = html; box.dataset.sig = html;
-    if (keepVals && box.dataset.keep === String(uiState.calEdit)) ['.rph-cal-date', '.rph-cal-time', '.rph-cal-text'].forEach((q, i) => { const el = box.querySelector(q); if (el && keepVals[i] !== undefined) el.value = keepVals[i]; });
+    if (keepVals && box.dataset.keep === String(uiState.calEdit)) ['.rph-cal-hh', '.rph-cal-mm', '.rph-cal-text'].forEach((q, i) => { const el = box.querySelector(q); if (el && keepVals[i] !== undefined) el.value = keepVals[i]; });
     box.dataset.keep = String(uiState.calEdit || '');
+    if (uiState.calEdit) enhanceSelects(box);
 }
 
 export function onCalendarClick(e) {
@@ -227,13 +258,28 @@ export function onCalendarClick(e) {
     const a = el.dataset.cal, box = el.closest('.rph-v-app');
     if (a === 'rumour') { const id = String(el.dataset.id || ''); if (settings.unknown[id]) { const u = settings.unknown[id]; openContact(u.rumour && u.rumour.by && u.rumour.verdict ? u.rumour.by : id); } return; }
     if (a === 'prev' || a === 'next') { const d = new Date(uiState.calMonth.y, uiState.calMonth.m + (a === 'next' ? 1 : -1), 1); uiState.calMonth = { y: d.getFullYear(), m: d.getMonth() }; }
+    else if (a === 'day-prev' || a === 'day-next') {
+        const curD = box.querySelector('.rph-cal-date')?.value || ymd(new Date());
+        const [py, pm, pd] = curD.split('-').map(Number);
+        const nd = new Date(py, (pm || 1) - 1, (pd || 1) + (a === 'day-next' ? 1 : -1));
+        box.dataset.pick = ymd(nd);
+        uiState.calMonth = { y: nd.getFullYear(), m: nd.getMonth() };
+        if (uiState.calEdit && uiState.calEdit !== 'new') {
+            const r = settings.reminders.find(x => x.id === uiState.calEdit);
+            if (r) r.date = box.dataset.pick;
+        }
+    }
     else if (a === 'new') { uiState.calEdit = 'new'; box.dataset.pick = ''; }
-    else if (a === 'day') { uiState.calEdit = 'new'; box.dataset.pick = el.dataset.d; box.dataset.keep = ''; }
+    else if (a === 'day') { if (uiState.calEdit !== 'new') box.dataset.keep = ''; uiState.calEdit = 'new'; box.dataset.pick = el.dataset.d; }
     else if (a === 'edit') { uiState.calEdit = el.dataset.id; box.dataset.keep = ''; }
     else if (a === 'cancel') { uiState.calEdit = null; }
     else if (a === 'bd') { findBirthdays(); return; }
     else if (a === 'save') {
-        const date = box.querySelector('.rph-cal-date').value, time = box.querySelector('.rph-cal-time').value, text = String(box.querySelector('.rph-cal-text').value).trim().slice(0, 160);
+        const date = box.querySelector('.rph-cal-date').value;
+        const hh = box.querySelector('.rph-cal-hh')?.value || '';
+        const mm = box.querySelector('.rph-cal-mm')?.value || '00';
+        const time = /^\d\d$/.test(hh) ? `${hh}:${/^\d\d$/.test(mm) ? mm : '00'}` : '';
+        const text = String(box.querySelector('.rph-cal-text').value).trim().slice(0, 160);
         if (!/^\d{4}-\d\d-\d\d$/.test(date) || !text) { toastr.info(t('cal_need')); return; }
         const tm = /^\d\d:\d\d$/.test(time) ? time : '';
         if (uiState.calEdit === 'new') settings.reminders.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date, time: tm, text, fired: false });
@@ -495,8 +541,10 @@ export function renderMapsApp(box) {
         </div>` : ''}`;
     if (box.dataset.sig === html) return;
     const sc = box.querySelector('.rph-appbody'); const top = sc ? sc.scrollTop : 0;
+    const keepChipsLeft = box.querySelector('.rph-gal-chips')?.scrollLeft || 0;
     box.innerHTML = html; box.dataset.sig = html;
     const nsc = box.querySelector('.rph-appbody'); if (nsc) nsc.scrollTop = top;
+    const nc = box.querySelector('.rph-gal-chips'); if (nc && keepChipsLeft) nc.scrollLeft = keepChipsLeft;
     wireMap(box);
     const sheet = box.querySelector('.rph-map-sheet');
     if (sheet) {
@@ -644,7 +692,11 @@ export function renderMusicApp(box) {
                 <button type="button" class="rph-mus-share" data-mus="share" data-i="${i}" aria-label="${escapeHtml(t('mus_share', { name: uiState.musicWho }))}" title="${escapeHtml(t('mus_share', { name: uiState.musicWho }))}"><i class="fa-solid fa-share" aria-hidden="true"></i></button></li>`).join('')}</ol>` : ''}
             ${!pl || !fresh ? `<button type="button" class="rph-gbtn quiet" data-mus="find" title="${escapeHtml(t('cost_one'))}"${uiState.musicBusy ? ' disabled' : ''}><i class="fa-solid fa-music" aria-hidden="true"></i> ${escapeHtml(t(uiState.musicBusy === uiState.musicWho ? 'mus_finding' : pl ? 'mus_refresh' : 'mus_find'))}</button>` : ''}` : ''}
         </div>`;
-    if (box.dataset.sig !== html) { box.innerHTML = html; box.dataset.sig = html; }
+    if (box.dataset.sig !== html) {
+        const keepChipsLeft = box.querySelector('.rph-gal-chips')?.scrollLeft || 0;
+        box.innerHTML = html; box.dataset.sig = html;
+        const nc = box.querySelector('.rph-gal-chips'); if (nc && keepChipsLeft) nc.scrollLeft = keepChipsLeft;
+    }
 }
 
 export function onMusicClick(e) {
@@ -655,7 +707,7 @@ export function onMusicClick(e) {
     else if (a === 'find') { findSongs(uiState.musicWho); return; }
     else if (a === 'share') {
         const x = settings.songs[uiState.musicWho]?.list?.[+el.dataset.i]; if (!x) return;
-        const id = contactList().includes(uiState.musicWho) ? musicWho : (contactList().find(c => contactMembers(c).includes(uiState.musicWho)) || uiState.musicWho);
+        const id = contactList().includes(uiState.musicWho) ? uiState.musicWho : (contactList().find(c => contactMembers(c).includes(uiState.musicWho)) || uiState.musicWho);
         settings.active[id] = true;
         pushRaw(id, { who: 'user', name: name1 || 'You', text: `[${t('mus_tag')}: ${x.title}${x.artist ? ' — ' + x.artist : ''}]`, ts: Date.now() });
         saveSettings(); toastr.info(t('map_sent', { name: contactLabel(id) }));

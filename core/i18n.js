@@ -1,5 +1,5 @@
-import { ru } from './locales/ru.js';
-import { en } from './locales/en.js';
+import { ru } from '../locales/ru.js';
+import { en } from '../locales/en.js';
 import { settings } from './state.js';
 
 export const L = { ru, en };

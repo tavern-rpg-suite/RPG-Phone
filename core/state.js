@@ -1,5 +1,5 @@
-import { characters, name1, saveSettingsDebounced } from '../../../../script.js';
-import { extension_settings, getContext } from '../../../extensions.js';
+import { characters, name1, saveSettingsDebounced } from '../../../../../script.js';
+import { extension_settings, getContext } from '../../../../extensions.js';
 import { DEFAULT_PROMPT, PROMPT_PRESETS } from './prompts.js';
 import { cleanLine, clip, textHash, ymd } from './utils.js';
 
@@ -65,6 +65,9 @@ export const uiState = {
     lastFinish: '',
     giftRoll: { id: '', ts: 0, ok: false },
     inviteBusy: false,
+    developedImgs: new Set(),
+    rosterSlideBack: false,
+    dirTimer: 0,
     pendingFiles: [],
     lastUserActivity: Date.now(),
     phoneLocked: false,
@@ -479,16 +482,43 @@ export function mediaRe(words) {
     // seconds (in 2.0.0 too). A caption now starts and ends on a character and takes each
     // run of spaces whole: one way to read it, linear time.
     const cap = close => `((?:[^\\${close}\\s](?:[^\\${close}\\s]|\\s+(?=[^\\${close}\\s]))*)?)`;
-    return new RegExp(`^${EMO}(?:\\[\\s*${EMO}${KW}\\s*(?:[:\\-–—]\\s*)?${cap(']')}\\s*\\]|\\(\\s*${EMO}${KW}(?:\\s*[:\\-–—]\\s*${cap(')')})?\\s*\\))\\s*([\\s\\S]*)$`, 'iu');
+    return new RegExp(`^${EMO}(?:\\[\\s*${EMO}${KW}\\s*(?:[:：\\-–—]\\s*)?${cap(']')}\\s*\\]|\\(\\s*${EMO}${KW}(?:\\s*[:：\\-–—]\\s*${cap(')')})?\\s*\\))\\s*([\\s\\S]*)$`, 'iu');
 }
 
-export const RE_PHOTO = mediaRe('photo(?:graph)?s?|pics?|picture|image|selfie|snapshot|фото(?:графи\\p{L}*|чк\\p{L}*)?|фотк\\p{L}*|изображени\\p{L}*|селфи|картинк\\p{L}*|снимок|снимк\\p{L}*');
+export const PHOTO_WORDS = 'photo(?:graph)?s?|foto|pics?|picture|image|selfie|snapshot|фото(?:графи\\p{L}*|чк\\p{L}*)?|фотк\\p{L}*|изображени\\p{L}*|селфи|картинк\\p{L}*|снимок|снимк\\p{L}*';
+export const VOICE_WORDS = 'voice(?:\\s*(?:message|note|memo))?|voicemail|audio(?:\\s*(?:message|note))?|голосов\\p{L}*(?:\\s*сообщени\\p{L}*)?|голос|аудио(?:\\s*сообщени\\p{L}*)?|аудиосообщени\\p{L}*';
+export const FILE_WORDS = 'file|document|attachment|файл|документ|вложени\\p{L}*';
 
-export const RE_VOICE = mediaRe('voice(?:\\s*(?:message|note|memo))?|voicemail|audio(?:\\s*(?:message|note))?|голосов\\p{L}*(?:\\s*сообщени\\p{L}*)?|голос|аудио(?:\\s*сообщени\\p{L}*)?|аудиосообщени\\p{L}*');
+export const RE_PHOTO = mediaRe(PHOTO_WORDS);
+
+export const RE_VOICE = mediaRe(VOICE_WORDS);
 
 export const RE_SYSTEM = mediaRe('SYSTEM(?:\\s+message)?|СИСТЕМА|системное(?:\\s+сообщение)?');
 
-export const RE_FILE = mediaRe('file|document|attachment|файл|документ|вложени\\p{L}*');
+export const RE_FILE = mediaRe(FILE_WORDS);
+
+// Linear-time inline/trailing bracketed media tag matcher (e.g. "Hello! [sent a photo: candles]").
+// Square brackets only, so "(looks at the photo)" in narration stays plain text.
+export function mediaInlineRe(words) {
+    const EMO = '(?:[\\p{Extended_Pictographic}\\u{FE0F}\\u{200D}]\\s*)*';
+    const VERB = '(?:(?:sent|sends|sending|shares?|sharing|attach(?:es|ed)?|отправил[аи]?|отправляю|скинул[аи]?|скидываю|прислал[аи]?|присылаю|записал[аи]?)\\s+)?(?:a\\s+|an\\s+)?';
+    const KW = `${VERB}(?:${words})(?![\\p{L}\\p{N}])(?:\\s+of(?![\\p{L}]))?`;
+    return new RegExp(`${EMO}\\[\\s*${EMO}${KW}(?:(?:\\s*[:：\\-–—]\\s*([^\\]\\n]{0,800}))|\\s*)\\]`, 'iu');
+}
+
+export const RE_PHOTO_INLINE = mediaInlineRe(PHOTO_WORDS);
+export const RE_VOICE_INLINE = mediaInlineRe(VOICE_WORDS);
+export const RE_FILE_INLINE = mediaInlineRe(FILE_WORDS);
+
+export function inlineMediaMatch(re, s) {
+    if (!s || !s.includes('[') || s.length > 4000) return null;
+    const m = re.exec(s);
+    if (!m) return null;
+    const before = s.slice(0, m.index).trim();
+    const after = s.slice(m.index + m[0].length).trim();
+    const rest = [before, after].filter(Boolean).join(' ').replace(/\s{2,}/g, ' ').trim();
+    return { caption: (m[1] || '').trim(), rest };
+}
 // a whole tag in emphasis — "*[фото: закат]*", "_(photo: tea)_" — is still the tag
 
 export function unwrapEmphasis(s) {
@@ -628,6 +658,15 @@ export function classify(text) {
     // on its own it is a status line, in front of words it heads the bubble in italics
     const n = t[0] === '[' ? /^\[([^\]]*)\]([\s\S]*)$/.exec(t) : null;
     if (n && /\p{L}/u.test(n[1])) return { type: 'note', text: n[2].trim(), caption: n[1].trim() };
+    // Inline or trailing bracketed media tags (e.g. "Thought of you. [sent a photo: candles]")
+    if (t.includes('[')) {
+        m = inlineMediaMatch(RE_PHOTO_INLINE, t);
+        if (m) return { type: 'image', text: m.rest, caption: m.caption };
+        m = inlineMediaMatch(RE_VOICE_INLINE, t);
+        if (m) return { type: 'voice', text: m.rest, caption: m.caption };
+        m = inlineMediaMatch(RE_FILE_INLINE, t);
+        if (m) return { type: 'file', text: m.rest, caption: m.caption };
+    }
     return { type: 'text', text: s, caption: '' };
 }
 
@@ -867,11 +906,13 @@ export function currentContact() {
 }
 
 export function openContact(id) {
+    const wasView = settings.phoneView;
+    const wasCur = settings.current;
+    const un = unreadOf(id);
+    if (wasView === 'chat' && wasCur === id && un === 0 && !uiState.phoneLocked && !uiState.call) return;
     uiState.lastSig = '';
-    settings.phoneView = 'chat';
     uiState.phoneWindow = PHONE_PAGE;
     settings.current = id;
-    const un = unreadOf(id);
     if (un > 0) {
         const vis = threadOf(id).filter(m => m && !m.ghost);
         let found = 0, firstTs = 0;
@@ -890,8 +931,13 @@ export function openContact(id) {
     if ($('#rph-diary-panel').hasClass('visible')) setTimeout(((...a) => hooks.onRenderDiaryPanel?.(...a)), 0);
     delete settings.unread[id];
     uiState.scrollOffset = 0;
-    saveSettings();
-    ((...a) => hooks.onRenderBubbles?.(...a))();
+    if (un > 0) saveSettings();
+    if (wasView !== 'chat' && typeof hooks.onSetView === 'function') {
+        hooks.onSetView('chat');
+    } else {
+        settings.phoneView = 'chat';
+        ((...a) => hooks.onRenderBubbles?.(...a))();
+    }
 }
 
 /* ============================================================
@@ -934,6 +980,16 @@ export function agoLabel(ts) {
    ============================================================ */
 
 export const IMG_PREFIX = 'rph_img:';
+export const IMG_DISK_DIR = 'RPG-Phone';
+export const IMG_DISK_PREFIX = `/user/images/${IMG_DISK_DIR}/`;
+export function isDiskImg(ref) {
+    return typeof ref === 'string' && ref.startsWith(IMG_DISK_PREFIX)
+        && /^\/user\/images\/RPG-Phone\/[a-z0-9._-]+$/i.test(ref)
+        && !ref.includes('..');
+}
+export function isStoredImg(ref) {
+    return typeof ref === 'string' && (ref.startsWith(IMG_PREFIX) || isDiskImg(ref));
+}
 
 export function imgCfg() { if (!settings.images || typeof settings.images !== 'object') settings.images = { ...IMG_DEF }; return settings.images; }
 // own connection first; empty → the Rabbit Hole's, so nothing is typed twice
@@ -1005,13 +1061,51 @@ export function pickResponders(id, text) {
     return { who, chime };
 }
 
+export const INVITE_REWARD = 10;
+
 export function inviteKept(id) {
     const v = (settings.invites || {})[id];
     // a little early counts (up to 10 min, or a third of the wait for a short invite) — a reply right after it was made does not
-    if (!v || v.state !== 'open' || Date.now() < v.at - Math.min(10 * 60000, (v.at - (v.made || v.at)) * 0.3)) return;
+    if (!v || v.state !== 'open' || Date.now() < v.at - Math.min(10 * 60000, (v.at - (v.made || v.at)) * 0.3)) return null;
     v.state = 'kept';
-    pushRaw(id, { who: 'char', name: v.from, text: `[SYSTEM: ${(hooks.t || (k => k))('inv_kept_sys', { what: v.what })}]`, ts: Date.now() });
+    v.keptAt = Date.now();
+    v.keptTurns = 0;
+    const tr = hooks.t || (k => k);
+    if (!v.rewarded) {
+        v.rewarded = true;
+        settings.wallet = (settings.wallet || 0) + INVITE_REWARD;
+    }
+    try {
+        const when = new Date().toLocaleDateString(settings.language === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'short' });
+        if (!settings.moments || typeof settings.moments !== 'object') settings.moments = {};
+        const entry = settings.moments[id] || (settings.moments[id] = { list: [], upto: 0 });
+        if (!Array.isArray(entry.list)) entry.list = [];
+        if (!entry.list.some(x => x && x.text === v.what && x.when === when)) {
+            entry.list.unshift({ kind: 'date', text: v.what, when });
+            if (entry.list.length > 30) entry.list.length = 30;
+        }
+    } catch (e) { /* keep going if moments storage is odd */ }
+    pushRaw(id, { who: 'char', name: v.from, text: `[SYSTEM: ${tr('inv_kept_sys', { what: v.what })}]`, ts: Date.now() });
     saveSettings();
+    hooks.onToast?.(v.from, tr('inv_reward', { n: INVITE_REWARD, what: v.what }), id);
+    hooks.onRenderButton?.();
+    return { what: v.what, from: v.from, fresh: true };
+}
+
+export function activeKeptInvite(id) {
+    const v = (settings.invites || {})[id];
+    if (!v || v.state !== 'kept' || !v.keptAt) return null;
+    if (Date.now() - v.keptAt >= 12 * 60000) return null;
+    return v;
+}
+
+export function finishKeptInvite(id) {
+    const v = (settings.invites || {})[id];
+    if (!v || v.state !== 'kept') return false;
+    v.state = 'done';
+    v.keptAt = 0;
+    saveSettings();
+    return true;
 }
 
 export function avaKey(name) {
@@ -1237,7 +1331,7 @@ export function relData(n) {
     try { const b = window.RPG && window.RPG.bonds; if (b && b.trust) trust = b.trust(n); } catch (e) { trust = null; }
     return {
         met: settings.met[n] || (th[0] && th[0].ts) || 0, msgs: th.length,
-        photos: th.filter(m => m.who === 'char' && typeof m.gen === 'string' && m.gen.startsWith(IMG_PREFIX)).slice(-6).map(m => m.gen),
+        photos: th.filter(m => m.who === 'char' && isStoredImg(m.gen)).slice(-6).map(m => m.gen),
         calls: calls.length, talk: calls.reduce((a, c) => a + (c.dur || 0), 0), missed: calls.filter(c => c.missed).length,
         gifts, events, trust: Number.isFinite(trust) ? trust : null,
         moments: (settings.moments[n]?.list || []), pairs: phonePeople().filter(x => x !== n).map(x => ({ who: x, rel: pairOf(n, x) })).filter(x => x.rel),

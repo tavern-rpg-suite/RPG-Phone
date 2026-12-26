@@ -9,13 +9,13 @@
      cloning ref & inline tags / ST Gemini TTS) -> Web Audio output.
    Voice reference clips live in localforage (never in settings.json).
    ============================================================ */
-import { extension_settings, getContext } from '../../../extensions.js';
-import { VREF_PREFIX, hooks, settings, stripNamePrefix, uiState, vcCfg } from './state.js';
-import { t } from './i18n.js';
-import { apiKey, apiModel, apiUrl } from './api.js';
-import { isLocalEndpoint, normalizeBase } from './utils.js';
+import { extension_settings, getContext } from '../../../../extensions.js';
+import { VREF_PREFIX, hooks, settings, stripNamePrefix, uiState, vcCfg } from '../core/state.js';
+import { t } from '../core/i18n.js';
+import { apiKey, apiModel, apiUrl } from '../core/api.js';
+import { isLocalEndpoint, normalizeBase } from '../core/utils.js';
 import { GEMINI_VOICES, mannerText, speakVoice, stopVoices } from './voice.js';
-import { imgStore } from './images.js';
+import { imgStore } from '../features/images.js';
 
 const MAX_VREF_BYTES = 15 * 1024 * 1024;
 

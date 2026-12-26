@@ -1,8 +1,8 @@
-import { characters } from '../../../../script.js';
-import { escapeHtml, safeImg } from './utils.js';
-import { IMG_PREFIX, PHONE_PAGE, currentThread, groupMemberNames, hooks, isGroup, isPhoneSkin, isUnknown, settings, uiState } from './state.js';
-import { t } from './i18n.js';
-import { cardFor, genState, imgUrlCache, photoId } from './images.js';
+import { characters } from '../../../../../script.js';
+import { escapeHtml, safeImg } from '../core/utils.js';
+import { IMG_PREFIX, PHONE_PAGE, currentThread, groupMemberNames, hooks, isDiskImg, isGroup, isPhoneSkin, isUnknown, settings, uiState } from '../core/state.js';
+import { t } from '../core/i18n.js';
+import { cardFor, genState, imgUrlCache, photoId } from '../features/images.js';
 
 export function groupAvaHtml(id) {
     const m = groupMemberNames(id).slice(0, 3);
@@ -31,9 +31,12 @@ export const UNKNOWN_AVA = '<span class="rph-ava rph-ava-npc rph-ava-unk"><i cla
 // (2.1.0) with something unread, the list shows the newest message FROM them (not your own words or a call line)
 
 export function imgTag(ref, allowLink) {
+    if (isDiskImg(ref)) {
+        return `<img class="rph-img loaded instant" src="${escapeHtml(ref)}" alt="" draggable="false" decoding="async">`;
+    }
     if (typeof ref === 'string' && ref.startsWith(IMG_PREFIX)) {
         const u = imgUrlCache.get(ref) || '';
-        return `<img class="rph-img" data-key="${escapeHtml(ref)}"${u ? ` src="${escapeHtml(u)}"` : ''} alt="" draggable="false" decoding="async">`;
+        return `<img class="rph-img${u ? ' loaded instant' : ''}" data-key="${escapeHtml(ref)}"${u ? ` src="${escapeHtml(u)}"` : ''} alt="" draggable="false" decoding="async">`;
     }
     const src = allowLink && /^https:\/\/[^\s"'<>]+$/i.test(String(ref || '')) ? escapeHtml(ref) : safeImg(ref);
     return `<img class="rph-img" src="${src}" draggable="false" decoding="async">`;

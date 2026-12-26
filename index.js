@@ -1,19 +1,19 @@
 import { eventSource, event_types } from '../../../../script.js';
 import './suite-core.js';   // the suite's shared core: one seal for the floating buttons, the request queue, one "when and where"
-import { actx, hooks, isPhoneSkin, loadSettings, settings, uiState } from './state.js';
-import { genLang, t } from './i18n.js';
-import { diaryStateFor, registerDiarySources, renderDiaryPanel } from './diary-bridge.js';
-import { forgetMessages, migratePhotos, queuePhoto } from './images.js';
-import { speakVoice } from './voice.js';
-import { contactProvider, synthesizeForContact } from './voice-call-engine.js';
-import { feedTick } from './feed.js';
-import { mailTick, remindersTick } from './apps-media.js';
-import { catchupTick, chatterTick, makeWarmGroupInvite, seenHeartbeat } from './relationships.js';
-import { openRumours, rumourTick, unknownTick } from './calls.js';
-import { buildCallPromptPair, generateReply, initiativeTick, inviteTick, markActivity } from './messaging.js';
-import { renderRoster } from './roster-ui.js';
-import { openCalls, openPhone, renderBubbles, renderButton, setView, showPhoneToast } from './phone-ui.js';
-import { setupUI } from './settings-ui.js';
+import { actx, hooks, isPhoneSkin, loadSettings, settings, uiState } from './core/state.js';
+import { genLang, t } from './core/i18n.js';
+import { diaryStateFor, registerDiarySources, renderDiaryPanel } from './core/diary-bridge.js';
+import { forgetMessages, migratePhotos, preloadImageKeys, queuePhoto } from './features/images.js';
+import { speakVoice } from './voice/voice.js';
+import { contactProvider, synthesizeForContact } from './voice/voice-call-engine.js';
+import { feedTick } from './features/feed.js';
+import { mailTick, remindersTick } from './features/apps-media.js';
+import { catchupTick, chatterTick, makeWarmGroupInvite, seenHeartbeat } from './features/relationships.js';
+import { openRumours, rumourTick, unknownTick } from './voice/calls.js';
+import { buildCallPromptPair, generateReply, initiativeTick, inviteTick, markActivity } from './features/messaging.js';
+import { renderRoster } from './ui/roster-ui.js';
+import { openCalls, openPhone, renderBubbles, renderButton, setView, showPhoneToast } from './ui/phone-ui.js';
+import { setupUI } from './ui/settings-ui.js';
 
 hooks.onDiaryStateFor = diaryStateFor;
 hooks.onForgetMessages = forgetMessages;
@@ -40,6 +40,7 @@ hooks.t = t;
 
 jQuery(() => {
     loadSettings();
+    if (settings.wallKey) preloadImageKeys([settings.wallKey]);
     let tries = 0;
     const mount = () => { if ($('#extensions_settings').length) { setupUI(); return; } if (tries++ < 40) setTimeout(mount, 250); };
     mount();

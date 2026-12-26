@@ -1,19 +1,19 @@
-import { characters, name1 } from '../../../../script.js';
-import { escapeHtml, fmtSize, safeImg, whoHue } from './utils.js';
-import { PHONE_PAGE, PHONE_VIEWS, agoLabel, aliasesOf, avaKey, calNews, castOfContact, classify, contactLabel, contactList, contactMembers, conversations, currentContact, currentThread, dailySparks, feedStore, groupMemberNames, imgCfg, isCallLine, isGroup, isPhoneSkin, isUnknown, mapBridge, msgKey, nestedSender, openContact, ownGroup, presenceOf, sameRun, saveSettings, settings, shownInLists, statusOf, storyEvent, storyWorld, stripNamePrefix, threadOf, uiState, unreadOf, voiceMeta, voiceParts, whenShort } from './state.js';
-import { t } from './i18n.js';
-import { interruptDelivery } from './api.js';
-import { PROMPT_PRESETS } from './prompts.js';
-import { GEMINI_VOICES, VOICE_MANNERS } from './voice.js';
-import { dropVoiceRef, saveVoiceRef, testContactVoice } from './voice-call-engine.js';
-import { openRealDiary } from './diary-bridge.js';
-import { dropImages, genState, imageUrl, imgStore, newImgKey, photoId, putImage } from './images.js';
+import { characters, name1 } from '../../../../../script.js';
+import { escapeHtml, fmtSize, safeImg, whoHue } from '../core/utils.js';
+import { PHONE_PAGE, PHONE_VIEWS, agoLabel, aliasesOf, avaKey, calNews, castOfContact, classify, contactLabel, contactList, contactMembers, conversations, currentContact, currentThread, dailySparks, feedStore, finishKeptInvite, groupMemberNames, imgCfg, isCallLine, isGroup, isPhoneSkin, isUnknown, mapBridge, msgKey, nestedSender, openContact, ownGroup, presenceOf, sameRun, saveSettings, settings, shownInLists, statusOf, storyEvent, storyWorld, stripNamePrefix, threadOf, uiState, unreadOf, voiceMeta, voiceParts, whenShort } from '../core/state.js';
+import { t } from '../core/i18n.js';
+import { interruptDelivery } from '../core/api.js';
+import { PROMPT_PRESETS } from '../core/prompts.js';
+import { GEMINI_VOICES, VOICE_MANNERS } from '../voice/voice.js';
+import { dropVoiceRef, saveVoiceRef, testContactVoice } from '../voice/voice-call-engine.js';
+import { openRealDiary } from '../core/diary-bridge.js';
+import { decodedImgUrls, dropImages, genState, imageUrl, imgStore, newImgKey, photoId, preloadImageKeys, preloadImageUrl, putImage, saveImage } from '../features/images.js';
 import { avatarHtml, contactAva, imgTag, loadEarlier, phoneTucked, photoPlaceholder } from './ui-helpers.js';
-import { onFeedClick, postShown, renderFeedApp } from './feed.js';
-import { calUpcoming, onCalendarClick, onGalleryClick, onMailClick, onMapsClick, onMusicClick, renderCalendarApp, renderGalleryApp, renderMailApp, renderMapsApp, renderMusicApp } from './apps-media.js';
-import { onShopClick, renderShopApp } from './shop.js';
-import { newsRow, newsSig, onCallClick, openSuite, renderCall, renderCallsApp, startCall, suiteNews } from './calls.js';
-import { addPending, giftOf, inviteBar, onStackClick, replayMoment, sendFromBar } from './messaging.js';
+import { onFeedClick, postShown, renderFeedApp } from '../features/feed.js';
+import { calUpcoming, onCalendarClick, onGalleryClick, onMailClick, onMapsClick, onMusicClick, renderCalendarApp, renderGalleryApp, renderMailApp, renderMapsApp, renderMusicApp } from '../features/apps-media.js';
+import { onShopClick, renderShopApp } from '../features/shop.js';
+import { newsRow, newsSig, onCallClick, openSuite, renderCall, renderCallsApp, startCall, suiteNews } from '../voice/calls.js';
+import { addPending, closeReactBar, giftOf, inviteBar, onStackClick, replayMoment, sendFromBar } from '../features/messaging.js';
 import { renderRoster } from './roster-ui.js';
 import { enhanceSelects } from './picks.js';
 
@@ -25,6 +25,7 @@ export function ensureLayer() {
         // exactly what it was; the status bar, header and home line exist only for phones
         d.innerHTML = `
             <div class="rph-screen">
+                <div class="rph-wall-layer" aria-hidden="true"><img class="rph-wall-img a" alt="" draggable="false"><img class="rph-wall-img b" alt="" draggable="false"></div>
                 <div class="rph-status">
                     <span class="rph-clock"></span><span class="rph-island"></span>
                     <span class="rph-sicons"><i class="fa-solid fa-signal"></i><i class="fa-solid fa-wifi"></i><i class="fa-solid fa-battery-three-quarters"></i></span>
@@ -37,6 +38,7 @@ export function ensureLayer() {
                     <i class="fa-solid fa-chevron-left rph-tbtn" id="rph-contacts"></i>
                     <span class="rph-top-ava" data-nodrag="1"></span>
                     <div class="rph-top-who" data-nodrag="1"><b class="rph-top-name"></b><small class="rph-top-sub"></small></div>
+                    <i class="fa-solid fa-phone rph-tbtn" id="rph-top-call" role="button" tabindex="0"></i>
                     <i class="fa-solid fa-sliders rph-tbtn" id="rph-top-cfg" role="button" tabindex="0"></i>
                     <i class="fa-solid fa-chevron-down rph-tbtn" id="rph-min" role="button" tabindex="0"></i>
                 </div>
@@ -57,9 +59,13 @@ export function ensureLayer() {
         document.body.appendChild(d);
 
         d.addEventListener('wheel', (e) => {
-            // over the contact strip: scroll the contacts sideways, not the history
-            const tabs = e.target.closest && e.target.closest('#rph-tabs');
-            if (tabs) { tabs.scrollLeft += (e.deltaY || e.deltaX); e.preventDefault(); return; }
+            // over horizontal chip/contact strips: scroll sideways with the mouse wheel
+            const hStrip = e.target.closest && e.target.closest('#rph-tabs, .rph-gal-chips, .rph-fd-stories');
+            if (hStrip && hStrip.scrollWidth > hStrip.clientWidth + 1) {
+                hStrip.scrollLeft += (e.deltaY || e.deltaX);
+                e.preventDefault();
+                return;
+            }
             if (isPhoneSkin()) return;   // a phone screen scrolls natively
             const th = currentThread();
             const max = Math.max(0, th.length - settings.visibleCount);
@@ -105,7 +111,9 @@ export function ensureLayer() {
             shSlot.addEventListener('click', onSheetClick);
             shSlot.addEventListener('change', onSheetChange);
             shSlot.addEventListener('keydown', e => {
-                if (e.target.closest('input, textarea, select')) e.stopPropagation();
+                if (!e.target.closest('input, textarea, select')) return;
+                // Escape still closes the sheet: leaving the field first saves what was typed
+                if (e.key === 'Escape') e.target.blur(); else e.stopPropagation();
             });
         }
         // phone skins: ‹ goes back to the list of conversations; the floating bubbles keep their roster
@@ -134,6 +142,17 @@ export function ensureLayer() {
         };
         $('#rph-top-cfg').on('click', openTopCfg).on('keydown', (e) => {
             if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTopCfg(); }
+        });
+        const openTopCall = () => {
+            if (!isPhoneSkin()) return;
+            const cur = currentContact();
+            if (!cur || isGroup(cur) || isUnknown(cur) || settings.blocked[cur]) return;
+            if (uiState.call) { toastr.info(t('call_busy')); return; }
+            uiState.charSheet = '';
+            startCall(cur, 'out');
+        };
+        $('#rph-top-call').on('click', openTopCall).on('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTopCall(); }
         });
         // the line at the bottom of a phone is its home button
         d.querySelector('.rph-home').addEventListener('click', () => { if (isPhoneSkin()) { uiState.phoneLocked = false; setView('home'); } });
@@ -245,17 +264,44 @@ export function setupPhoneDrag(layer) {
 
 export function applyWallpaper(layer) {
     layer.style.setProperty('--ph-dim', String(Math.max(0, Math.min(80, settings.wallDim)) / 100));
-    if (layer.dataset.wall === settings.wallKey) return;
-    layer.dataset.wall = settings.wallKey;
-    imageUrl(settings.wallKey).then(u => {
-        if (layer.dataset.wall !== settings.wallKey) return;
-        if (u) layer.style.setProperty('--ph-wall', `url("${u.replace(/["\\]/g, '')}")`);
-        else layer.style.removeProperty('--ph-wall');
+    const key = settings.wallKey || '';
+    if (layer.dataset.wall === key) return;
+    layer.dataset.wall = key;
+    const seq = (layer._wallSeq = (layer._wallSeq || 0) + 1);
+    const imgA = layer.querySelector('.rph-wall-img.a');
+    const imgB = layer.querySelector('.rph-wall-img.b');
+    if (!key) {
+        if (imgA) { imgA.classList.remove('on'); imgA.removeAttribute('src'); }
+        if (imgB) { imgB.classList.remove('on'); imgB.removeAttribute('src'); }
+        layer.style.removeProperty('--ph-wall');
+        return;
+    }
+    imageUrl(key).then(async u => {
+        if (seq !== layer._wallSeq || layer.dataset.wall !== key) return;
+        if (!u) {
+            if (imgA) imgA.classList.remove('on');
+            if (imgB) imgB.classList.remove('on');
+            layer.style.removeProperty('--ph-wall');
+            return;
+        }
+        await preloadImageUrl(u);
+        if (seq !== layer._wallSeq || layer.dataset.wall !== key) return;
+        if (imgA && imgB) {
+            const next = imgA.classList.contains('on') ? imgB : imgA;
+            const prev = next === imgA ? imgB : imgA;
+            if (next.getAttribute('src') !== u) next.src = u;
+            requestAnimationFrame(() => {
+                if (seq !== layer._wallSeq || layer.dataset.wall !== key) return;
+                next.classList.add('on');
+                prev.classList.remove('on');
+            });
+        } else {
+            layer.style.setProperty('--ph-wall', `url("${u.replace(/["\\]/g, '')}")`);
+        }
     });
 }
 
 export async function setWallpaper(file) {
-    if (!imgStore()) { toastr.warning(t('wall_nostore')); return; }
     const data = await new Promise(resolve => {
         const fr = new FileReader();
         fr.onerror = () => resolve(null);
@@ -277,12 +323,14 @@ export async function setWallpaper(file) {
         fr.readAsDataURL(file);
     });
     if (!data) { toastr.warning(t('err')); return; }
-    const key = newImgKey();
-    try { await putImage(key, data); } catch (e) { toastr.warning(t('wall_nostore')); return; }
+    const ref = await saveImage(data, 'wall');
+    if (!ref) { toastr.warning(t('wall_nostore')); return; }
     const old = settings.wallKey;
-    settings.wallKey = key;
+    settings.wallKey = ref;
     saveSettings();
-    if (old) dropImages([old]);
+    if (old && old !== ref) dropImages([old]);
+    $('#rph-wall-clear').toggle(true);
+    $('#rph-walldim-row').toggle(true);
     renderBubbles(true);
 }
 
@@ -291,7 +339,14 @@ export function clearWallpaper() {
     settings.wallKey = '';
     saveSettings();
     const l = document.getElementById('rph-layer');
-    if (l) { delete l.dataset.wall; l.style.removeProperty('--ph-wall'); }
+    if (l) {
+        l._wallSeq = (l._wallSeq || 0) + 1;
+        delete l.dataset.wall;
+        l.style.removeProperty('--ph-wall');
+        l.querySelectorAll('.rph-wall-img').forEach(im => { im.classList.remove('on'); im.removeAttribute('src'); });
+    }
+    $('#rph-wall-clear').toggle(false);
+    $('#rph-walldim-row').toggle(false);
     renderBubbles(true);
 }
 
@@ -322,10 +377,21 @@ export function renderPhoneTop(cur) {
             ava.removeAttribute('title');
         }
     }
-    $('#rph-layer .rph-top-name').text(label);
+    const nameEl = document.querySelector('#rph-layer .rph-top-name');
+    if (nameEl && nameEl.textContent !== label) nameEl.textContent = label;
     const typing = uiState.busy && cur && uiState.busyFor === cur;
-    { const sl = document.getElementById('rph-invite-slot'); if (sl && !sl.dataset.wired) { sl.dataset.wired = '1'; sl.addEventListener('click', e => { const b = e.target.closest('.rph-replay'); if (b && !b.disabled) replayMoment(String(b.dataset.id)); }); } }
+    { const sl = document.getElementById('rph-invite-slot'); if (sl && !sl.dataset.wired) { sl.dataset.wired = '1'; sl.addEventListener('click', e => { const b = e.target.closest('.rph-replay'); if (b && !b.disabled) { replayMoment(String(b.dataset.id)); return; } const endB = e.target.closest('.rph-inv-end'); if (endB && finishKeptInvite(String(endB.dataset.id))) renderBubbles(); }); } }
     { const sl = document.getElementById('rph-invite-slot'); if (sl) { const h = cur ? inviteBar(cur) : ''; if (sl.dataset.sig !== h) { sl.innerHTML = h; sl.dataset.sig = h; } } }
+    const callBtn = document.getElementById('rph-top-call');
+    if (callBtn) {
+        const canCall = !!(cur && !isGroup(cur) && !isUnknown(cur) && !settings.blocked[cur]);
+        callBtn.style.display = canCall ? '' : 'none';
+        if (canCall) {
+            const cTip = t('top_call');
+            callBtn.title = cTip;
+            callBtn.setAttribute('aria-label', cTip);
+        }
+    }
     const cfgBtn = document.getElementById('rph-top-cfg');
     if (cfgBtn) {
         const isOwnG = !!(cur && isGroup(cur) && ownGroup(cur));
@@ -342,15 +408,19 @@ export function renderPhoneTop(cur) {
     if (sub) {
         if (!cur) {
             sub.textContent = '';
+            sub.dataset.sig = '';
+            sub.removeAttribute('title');
             sub.classList.remove('typing');
         } else if (isGroup(cur)) {
             const gGoal = ownGroup(cur)?.goal || '';
-            const txt = typing
-                ? (uiState.typingName ? t('typing_who', { name: uiState.typingName }) : t('typing'))
-                : [t('grp_members', { n: contactMembers(cur).length }), gGoal].filter(Boolean).join(' · ');
-            if (sub.textContent !== txt) sub.textContent = txt;
+            const html = typing
+                ? `<span class="rph-top-grp-meta">${escapeHtml(uiState.typingName ? t('typing_who', { name: uiState.typingName }) : t('typing'))}</span>`
+                : `<span class="rph-top-grp-meta">${escapeHtml(t('grp_members', { n: contactMembers(cur).length }))}</span>${gGoal ? `<span class="rph-top-grp-goal">${escapeHtml(gGoal)}</span>` : ''}`;
+            if (sub.dataset.sig !== html) { sub.innerHTML = html; sub.dataset.sig = html; }
+            sub.removeAttribute('title');
             sub.classList.toggle('typing', !!typing);
         } else {
+            sub.removeAttribute('title');
             const p = presenceOf(cur);
             if (p) {
                 const txt = p.kind === 'typing' ? p.label : [p.label, p.mapInfo].filter(Boolean).join(' · ');
@@ -358,7 +428,9 @@ export function renderPhoneTop(cur) {
                 if (sub.dataset.sig !== html) { sub.innerHTML = html; sub.dataset.sig = html; }
                 sub.classList.toggle('typing', p.kind === 'typing');
             } else {
-                sub.textContent = statusOf(cur) || t('online');
+                const txt = statusOf(cur) || t('online');
+                if (sub.textContent !== txt) sub.textContent = txt;
+                sub.dataset.sig = '';
                 sub.classList.toggle('typing', !!typing);
             }
         }
@@ -382,26 +454,30 @@ function sheetBodyHtml(id) {
     const showVoiceSel = prov === 'gemini_st' || prov === 'naga_gemini';
     const showFishRef = prov === 'fish_local';
     const showStage2 = prov === 'naga_gemini' || prov === 'fish_local';
+    const provHintKey = prov === 'gemini_st' ? 'sheet_tts_hint_gemini'
+        : prov === 'naga_gemini' ? 'sheet_tts_hint_naga'
+            : prov === 'fish_local' ? 'sheet_tts_hint_fish' : 'sheet_tts_hint_def';
     return `<div class="rph-sheet-sec">
                 <label class="rph-sh-lbl" for="rph-sh-prov">${escapeHtml(t('sheet_tts_prov'))}</label>
                 <select id="rph-sh-prov" class="rph-sh-in rph-sh-prov" data-sh-field="prov">
-                    <option value="default"${prov === 'default' ? ' selected' : ''}>${escapeHtml(t('sheet_tts_def'))}</option>
-                    <option value="gemini_st"${prov === 'gemini_st' ? ' selected' : ''}>${escapeHtml(t('sheet_tts_gemini'))}</option>
-                    <option value="naga_gemini"${prov === 'naga_gemini' ? ' selected' : ''}>${escapeHtml(t('sheet_tts_naga'))}</option>
-                    <option value="fish_local"${prov === 'fish_local' ? ' selected' : ''}>${escapeHtml(t('sheet_tts_fish'))}</option>
+                    <option value="default" data-desc="${escapeHtml(t('sheet_tts_hint_def'))}"${prov === 'default' ? ' selected' : ''}>${escapeHtml(t('sheet_tts_def'))}</option>
+                    <option value="gemini_st" data-desc="${escapeHtml(t('sheet_tts_hint_gemini'))}"${prov === 'gemini_st' ? ' selected' : ''}>${escapeHtml(t('sheet_tts_gemini'))}</option>
+                    <option value="naga_gemini" data-desc="${escapeHtml(t('sheet_tts_hint_naga'))}"${prov === 'naga_gemini' ? ' selected' : ''}>${escapeHtml(t('sheet_tts_naga'))}</option>
+                    <option value="fish_local" data-desc="${escapeHtml(t('sheet_tts_hint_fish'))}"${prov === 'fish_local' ? ' selected' : ''}>${escapeHtml(t('sheet_tts_fish'))}</option>
                 </select>
+                <small class="rph-sh-hint rph-sh-prov-hint">${escapeHtml(t(provHintKey))}</small>
                 ${showVoiceSel ? `<div class="rph-sh-row">
                     <select class="rph-sh-in rph-sh-voice" data-sh-field="voice" aria-label="${escapeHtml(t('sheet_tts_voice'))}">
                         <option value="">— ${escapeHtml(t('sheet_tts_voice'))} —</option>
                         ${GEMINI_VOICES.map(vn => `<option value="${escapeHtml(vn)}"${curVoice === vn ? ' selected' : ''}>${escapeHtml(vn)}</option>`).join('')}
                         ${prov === 'naga_gemini' ? `<option value="__custom__"${isCustomVoice ? ' selected' : ''}>${escapeHtml(t('sheet_tts_voice_custom'))}</option>` : ''}
                     </select>
-                    <button type="button" class="rph-gbtn quiet rph-sh-try" data-sh="try-voice" aria-label="Test"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
+                    <button type="button" class="rph-gbtn quiet rph-sh-try" data-sh="try-voice" aria-label="${escapeHtml(t('sheet_try'))}" title="${escapeHtml(t('sheet_try'))}"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
                 </div>
                 ${prov === 'naga_gemini' ? `<input type="text" class="rph-sh-in rph-sh-voice-own" data-sh-field="voice-custom" maxlength="120" placeholder="${escapeHtml(t('sheet_tts_voice_ph'))}" value="${escapeHtml(isCustomVoice ? curVoice : '')}"${isCustomVoice ? '' : ' hidden'}>` : ''}` : ''}
                 ${showFishRef ? `<div class="rph-sh-row">
                     <input type="text" class="rph-sh-in rph-sh-ref" data-sh-field="ref" maxlength="200" placeholder="${escapeHtml(t('sheet_fish_ref_ph'))}" value="${escapeHtml(vCfg.ref || '')}">
-                    <button type="button" class="rph-gbtn quiet rph-sh-try" data-sh="try-voice" aria-label="Test"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
+                    <button type="button" class="rph-gbtn quiet rph-sh-try" data-sh="try-voice" aria-label="${escapeHtml(t('sheet_try'))}" title="${escapeHtml(t('sheet_try'))}"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
                 </div>
                 <div class="rph-sh-refrow">
                     <button type="button" class="rph-gbtn quiet rph-sh-refbtn" data-sh="ref-up"><i class="fa-solid fa-upload" aria-hidden="true"></i> ${escapeHtml(t('sheet_ref_up'))}</button>
@@ -412,7 +488,7 @@ function sheetBodyHtml(id) {
                 <input type="text" class="rph-sh-in rph-sh-reftxt" data-sh-field="ref-text" maxlength="500" placeholder="${escapeHtml(t('sheet_ref_txt_ph'))}" value="${escapeHtml(vCfg.refText || '')}">` : ''}
                 ${prov !== 'default' ? `<select class="rph-sh-in rph-sh-manner" data-sh-field="manner" aria-label="${escapeHtml(t('sheet_tts_manner'))}">
                     <option value="">— ${escapeHtml(t('sheet_tts_manner'))} —</option>
-                    ${Object.keys(VOICE_MANNERS).map(mk => `<option value="${escapeHtml(mk)}"${curManner === mk ? ' selected' : ''}>${escapeHtml(mk)}</option>`).join('')}
+                    ${Object.keys(VOICE_MANNERS).map(mk => `<option value="${escapeHtml(mk)}"${curManner === mk ? ' selected' : ''}>${escapeHtml(t('manner_' + mk))}</option>`).join('')}
                     <option value="own"${customManner ? ' selected' : ''}>${escapeHtml(t('pr_custom'))}</option>
                 </select>
                 <input type="text" class="rph-sh-in rph-sh-own" data-sh-field="manner-own" maxlength="200" placeholder="${escapeHtml(t('sheet_tts_manner'))}" value="${escapeHtml(customManner ? curManner : '')}"${customManner ? '' : ' hidden'}>` : ''}
@@ -620,24 +696,45 @@ function onSheetChange(e) {
 export const VIEW_DEPTH = { lock: 0, home: 1, chat: 3, call: 4 };
 
 export function setView(v) {
+    closeReactBar();
     if (!PHONE_VIEWS.includes(v)) v = 'home';
-    { const layer = document.getElementById('rph-layer'); if (layer) {
-        const was = settings.phoneView, d0 = VIEW_DEPTH[was] ?? 2, d1 = VIEW_DEPTH[v] ?? 2;
-        layer.dataset.dir = d1 > d0 ? 'in' : d1 < d0 ? 'out' : 'same';
-        if (uiState.viewFrom && d1 === 2 && was === 'home') {
-            const L = layer.getBoundingClientRect(), r = uiState.viewFrom.getBoundingClientRect();
-            layer.style.setProperty('--vo-x', Math.round(r.left + r.width / 2 - L.left) + 'px'); layer.style.setProperty('--vo-y', Math.round(r.top + r.height / 2 - L.top) + 'px');
-            layer.dataset.dir = 'zoom';
+    const was = settings.phoneView;
+    const layer = document.getElementById('rph-layer');
+    const curRendered = layer ? layer.dataset.view : '';
+    if (was === v && curRendered === v) {
+        if (layer) {
+            clearTimeout(uiState.dirTimer);
+            layer.dataset.dir = '';
         }
         uiState.viewFrom = null;
-    } }
+        return;
+    }
+    if (layer) {
+        if (was === v) {
+            clearTimeout(uiState.dirTimer);
+            layer.dataset.dir = '';
+        } else {
+            const d0 = VIEW_DEPTH[was] ?? 2, d1 = VIEW_DEPTH[v] ?? 2;
+            layer.dataset.dir = d1 > d0 ? 'in' : d1 < d0 ? 'out' : 'same';
+            if (uiState.viewFrom && d1 === 2 && was === 'home') {
+                const L = layer.getBoundingClientRect(), r = uiState.viewFrom.getBoundingClientRect();
+                layer.style.setProperty('--vo-x', Math.round(r.left + r.width / 2 - L.left) + 'px'); layer.style.setProperty('--vo-y', Math.round(r.top + r.height / 2 - L.top) + 'px');
+                layer.dataset.dir = 'zoom';
+            }
+            clearTimeout(uiState.dirTimer);
+            uiState.dirTimer = setTimeout(() => {
+                const l = document.getElementById('rph-layer');
+                if (l) l.dataset.dir = '';
+            }, 230);
+        }
+        uiState.viewFrom = null;
+    }
     if (v !== 'contacts') { uiState.rosterEdit = null; }
     if (v !== 'chat' && v !== 'call') { uiState.charSheet = ''; }
+    if (v !== 'calls' && uiState.callsClearSure) { uiState.callsClearSure = false; clearTimeout(uiState.callsClearT); }
     if (v === 'home') { uiState.homePage = 0; const pg = document.querySelector('#rph-layer .rph-hs-pages'); if (pg) pg.scrollLeft = 0; }   // home always opens on its first page, as on a phone
     settings.phoneView = v;
-    saveSettings();
     renderBubbles();
-    const layer = document.getElementById('rph-layer');
     const focusEl = layer && layer.querySelector(v === 'chat' ? '#rph-input' : `.rph-v-${v === 'home' ? 'home' : 'app'} [data-focus]`);
     if (focusEl && v !== 'chat' && uiState.kbNav) focusEl.focus({ preventScroll: true });
 }
@@ -844,6 +941,7 @@ export function renderView(layer) {
     // (2.1.5) an app redrawn while scrolled (a new message, a like, a timer) kept jumping to the top:
     // the scroll of its list is kept when the same app is drawn again
     const scBody = app && app.querySelector(':scope > .rph-appbody'), scTop = scBody ? scBody.scrollTop : 0, scWas = app && app.dataset.rv;
+    if (app && scWas && scWas !== v) app.dataset.frame = '';
     if (app) app.dataset.rv = v;
     try { renderViewInner(layer, v, app); }
     finally {
@@ -877,8 +975,40 @@ export function onHomeClick(e) {
     if (act === 'open') { uiState.phoneLocked = false; openContact(el.dataset.id); }
     else if (act === 'home') setView('home');
     else if (act === 'callback') startCall(el.dataset.id, 'out');
-    else if (act === 'suite') openSuite(el.dataset.id);
-    else if (act === 'back-contacts') { if (uiState.rosterDetail) { uiState.rosterDetail = null; renderRoster(); } else setView('home'); }
+    else if (act === 'calls-tab') {
+        uiState.callsTab = el.dataset.tab === 'contacts' ? 'contacts' : 'log';
+        uiState.callsClearSure = false;
+        clearTimeout(uiState.callsClearT);
+        renderBubbles();
+    } else if (act === 'call-del') {
+        e.stopPropagation();
+        const idx = Number(el.dataset.idx);
+        if (Number.isInteger(idx) && idx >= 0 && idx < settings.calls.length) {
+            settings.calls.splice(idx, 1);
+            uiState.callsClearSure = false;
+            clearTimeout(uiState.callsClearT);
+            saveSettings();
+            renderBubbles();
+        }
+    } else if (act === 'calls-clear') {
+        if (!settings.calls.length) return;
+        if (!uiState.callsClearSure) {
+            uiState.callsClearSure = true;
+            clearTimeout(uiState.callsClearT);
+            uiState.callsClearT = setTimeout(() => { uiState.callsClearSure = false; renderBubbles(); }, 3000);
+            renderBubbles();
+            return;
+        }
+        settings.calls = [];
+        settings.callsUnseen = 0;
+        uiState.callsClearSure = false;
+        clearTimeout(uiState.callsClearT);
+        saveSettings();
+        renderBubbles();
+        renderButton();
+        toastr.info(t('calls_cleared'));
+    } else if (act === 'suite') openSuite(el.dataset.id);
+    else if (act === 'back-contacts') { if (uiState.rosterDetail) { uiState.rosterDetail = null; uiState.rosterSlideBack = true; renderRoster(); } else setView('home'); }
     else if (act === 'newgroup') { uiState.rosterDetail = null; uiState.rosterEdit = 'new'; setView('contacts'); const n = document.querySelector('#rph-layer .rph-grp-name'); if (n) n.focus(); }
     else if (act === 'app') {
         const a = el.dataset.app;
@@ -962,10 +1092,11 @@ export function placePhone(layer) {
     const avail = window.innerHeight - 88;                    // the corner buttons live below this line
     const h = Math.min(want, Math.max(300, avail - 8));
     const top = Math.max(0, Math.min(settings.offsetTop, avail - h));
-    layer.style.width = w + 'px';
-    layer.style.height = h + 'px';
-    layer.style.top = top + 'px';
-    layer.style.right = Math.max(0, Math.min(settings.offsetRight, window.innerWidth - w)) + 'px';
+    const ws = w + 'px', hs = h + 'px', ts = top + 'px', rs = Math.max(0, Math.min(settings.offsetRight, window.innerWidth - w)) + 'px';
+    if (layer.style.width !== ws) layer.style.width = ws;
+    if (layer.style.height !== hs) layer.style.height = hs;
+    if (layer.style.top !== ts) layer.style.top = ts;
+    if (layer.style.right !== rs) layer.style.right = rs;
 }
 
 
@@ -1043,7 +1174,7 @@ export function renderBubbles(force) {
     const wall = phone && !!settings.wallKey;
     const skinCls = 'rph-skin-' + (settings.skin || 'arc') + (phone ? ' rph-phone' : '') + (!phone && settings.lite ? ' rph-lite' : '') + (wall ? ' has-wall' : '');
     if (layer.className.replace(/\s*dragging/, '') !== skinCls) layer.className = skinCls + (layer.classList.contains('dragging') ? ' dragging' : '');
-    if (wall) applyWallpaper(layer);
+    if (wall || layer.dataset.wall || layer.querySelector('.rph-wall-img.on')) applyWallpaper(layer);
     if (document.body.dataset.rphSkin !== settings.skin) document.body.dataset.rphSkin = settings.skin || 'arc';   // roster/diary follow the skin
     layer.style.display = settings.enabled && !phoneTucked() ? '' : 'none';
     if (phone) { if (!layer.classList.contains('dragging')) placePhone(layer); renderView(layer); }
@@ -1164,7 +1295,12 @@ export function renderBubbles(force) {
                 // a drawn photo can be drawn again; while it redraws, the old one stays under a veil
                 const st = !mine && imgOn ? genState.get(photoId(cur, m)) : null;
                 const redoing = st === 'queued' || st === 'busy';
-                inner = `<div class="rph-imgwrap gen${redoing ? ' redoing' : ''}" data-ts="${escapeHtml(m.ts)}">${imgTag(m.gen, true)}` +
+                const isFreshGen = uiState.developedImgs && !uiState.developedImgs.has(m.gen);
+                if (isFreshGen) {
+                    uiState.developedImgs.add(m.gen);
+                    if (uiState.developedImgs.size > 400) uiState.developedImgs.delete(uiState.developedImgs.values().next().value);
+                }
+                inner = `<div class="rph-imgwrap gen${isFreshGen ? ' fresh-gen' : ''}${redoing ? ' redoing' : ''}" data-ts="${escapeHtml(m.ts)}">${imgTag(m.gen, true)}` +
                     (redoing ? `<span class="rph-redo-veil"><i class="fa-solid fa-spinner fa-spin"></i><i class="fa-solid fa-xmark rph-photo-stop" title="${escapeHtml(t('img_cancel'))}"></i></span>`
                         : (imgOn && !mine ? `<i class="fa-solid fa-rotate rph-photo-redo" title="${escapeHtml(t('img_redo'))}"></i>` : '')) +
                     `</div>` + words;
@@ -1264,13 +1400,20 @@ export function renderBubbles(force) {
     stack.replaceChildren(...all);
     if (prevWho !== String(cur)) {
         const first = prevWho === undefined;
-        if (!first && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            stack.classList.remove('swap');
-            requestAnimationFrame(() => stack.classList.add('swap'));
+        const layer = document.getElementById('rph-layer');
+        if (!first && !(layer && layer.dataset.dir) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            clearTimeout(uiState.swapTimer);
+            if (stack.classList.contains('swap')) {
+                stack.classList.remove('swap');
+                void stack.offsetWidth;
+            }
+            stack.classList.add('swap');
+            uiState.swapTimer = setTimeout(() => stack.classList.remove('swap'), 200);
         }
     }
 
     hydrateImages(stack, pinBottom);
+    preloadImageKeys(slice.flatMap(m => [m.imgKey, m.gen]).filter(Boolean).slice(-8));
     if (phone) {
         const newSep = prevWho !== String(cur) ? stack.querySelector('.rph-new-sep') : null;
         if (newSep) {
@@ -1289,15 +1432,31 @@ export function renderBubbles(force) {
 
 export function hydrateImages(stack, pinBottom) {
     let missing = 0;
+    stack.querySelectorAll('img[data-key][src]:not(.loaded)').forEach(im => {
+        im.classList.add('loaded', 'instant');
+        if (pinBottom && !im.complete) im.addEventListener('load', () => { stack.scrollTop = stack.scrollHeight; }, { once: true });
+    });
     stack.querySelectorAll('img[data-key]:not([src])').forEach(im => {
         if (im._loading) return;
         im._loading = true;
-        imageUrl(im.dataset.key).then(u => {
+        im.decoding = 'async';
+        imageUrl(im.dataset.key).then(async u => {
+            if (!u) { im._loading = false; scheduleHydrate(); return; }
+            if (decodedImgUrls.has(u)) {
+                im._loading = false;
+                if (!im.isConnected) return;
+                im.classList.add('loaded', 'instant');
+                if (pinBottom) im.addEventListener('load', () => { stack.scrollTop = stack.scrollHeight; }, { once: true });
+                im.src = u;
+                return;
+            }
+            await preloadImageUrl(u);
             im._loading = false;
             if (!im.isConnected) return;
-            if (!u) { scheduleHydrate(); return; }
             if (pinBottom) im.addEventListener('load', () => { stack.scrollTop = stack.scrollHeight; }, { once: true });
+            im.classList.add('rph-img-fading');
             im.src = u;
+            requestAnimationFrame(() => { if (im.isConnected) im.classList.add('loaded'); });
         }, () => { im._loading = false; scheduleHydrate(); });
         missing++;
     });

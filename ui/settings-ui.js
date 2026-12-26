@@ -1,9 +1,9 @@
-import { DEFAULT_PROMPT, PROMPT_PRESETS } from './prompts.js';
-import { escapeHtml } from './utils.js';
-import { IMG_DEF, SKINS, VOICE_CALL_DEF, comfyCfg, hooks, imgCfg, isPhoneSkin, saveSettings, settings, uiState, vcCfg } from './state.js';
-import { LANGUAGES, t } from './i18n.js';
-import { apiConf, apiModel, apiUrl } from './api.js';
-import { comfyBaseUrl, comfyBorrowed, comfyErr, comfyFillCustom, comfyInfo, detectImageMode, drawErrText, hubImg, imgConn } from './images.js';
+import { DEFAULT_PROMPT, PROMPT_PRESETS } from '../core/prompts.js';
+import { escapeHtml } from '../core/utils.js';
+import { IMG_DEF, SKINS, VOICE_CALL_DEF, comfyCfg, hooks, imgCfg, isPhoneSkin, saveSettings, settings, uiState, vcCfg } from '../core/state.js';
+import { LANGUAGES, t } from '../core/i18n.js';
+import { apiConf, apiModel, apiUrl } from '../core/api.js';
+import { comfyBaseUrl, comfyBorrowed, comfyErr, comfyFillCustom, comfyInfo, detectImageMode, drawErrText, hubImg, imgConn } from '../features/images.js';
 import { renderRoster } from './roster-ui.js';
 import { clearWallpaper, renderBubbles, renderButton, setWallpaper } from './phone-ui.js';
 import { enhanceSelects, syncPick } from './picks.js';

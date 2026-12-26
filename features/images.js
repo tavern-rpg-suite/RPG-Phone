@@ -1,10 +1,10 @@
-import { characters } from '../../../../script.js';
-import { extension_settings } from '../../../extensions.js';
-import { cleanReplyText, clip } from './utils.js';
-import { COMFY_DEF, IMG_DEF, IMG_PREFIX, byAlias, cardChar, classify, comfyCfg, fuzzyName, hooks, imgCfg, phonePeople, saveSettings, settings, stripNamePrefix, threadOf, uiState } from './state.js';
-import { t } from './i18n.js';
-import { apiKey, apiModel, apiUrl } from './api.js';
-import { diaryStateFor } from './diary-bridge.js';
+import { characters } from '../../../../../script.js';
+import { extension_settings, getContext } from '../../../../extensions.js';
+import { cleanReplyText, clip } from '../core/utils.js';
+import { COMFY_DEF, IMG_DEF, IMG_DISK_DIR, IMG_PREFIX, byAlias, cardChar, classify, comfyCfg, fuzzyName, hooks, imgCfg, isDiskImg, isStoredImg, phonePeople, saveSettings, settings, stripNamePrefix, threadOf, uiState } from '../core/state.js';
+import { t } from '../core/i18n.js';
+import { apiKey, apiModel, apiUrl } from '../core/api.js';
+import { diaryStateFor } from '../core/diary-bridge.js';
 
 export function imgStore() {
     try { return globalThis.SillyTavern?.libs?.localforage ?? globalThis.localforage ?? null; }
@@ -26,6 +26,54 @@ export function dataUrlToBlob(d) {
 // key → object URL; one decode per picture per session, and a short string in the DOM
 
 export const imgUrlCache = new Map();
+export const decodedImgUrls = new Set();
+const _preloadInflight = new Map();
+
+export function preloadImageUrl(url) {
+    if (!url) return Promise.resolve(false);
+    if (decodedImgUrls.has(url)) return Promise.resolve(true);
+    if (_preloadInflight.has(url)) return _preloadInflight.get(url);
+    const p = new Promise(resolve => {
+        const im = new Image();
+        im.decoding = 'async';
+        const done = ok => {
+            _preloadInflight.delete(url);
+            if (ok) {
+                decodedImgUrls.add(url);
+                if (decodedImgUrls.size > 200) {
+                    const oldest = decodedImgUrls.values().next().value;
+                    decodedImgUrls.delete(oldest);
+                }
+            }
+            resolve(ok);
+        };
+        im.onload = () => {
+            if (typeof im.decode === 'function') im.decode().then(() => done(true), () => done(true));
+            else done(true);
+        };
+        im.onerror = () => done(false);
+        im.src = url;
+    });
+    _preloadInflight.set(url, p);
+    return p;
+}
+
+export function preloadImageKeys(keys) {
+    const list = [...new Set((keys || []).filter(k => isStoredImg(k)))].slice(0, 8);
+    if (!list.length) return;
+    let idx = 0;
+    const worker = async () => {
+        while (idx < list.length) {
+            const k = list[idx++];
+            try {
+                const u = await imageUrl(k);
+                if (u) await preloadImageUrl(u);
+            } catch (e) { /* preload is best-effort */ }
+        }
+    };
+    const count = Math.min(4, list.length);
+    for (let i = 0; i < count; i++) worker();
+}
 
 export async function putImage(key, data) {
     const store = imgStore();
@@ -41,7 +89,67 @@ export async function putImage(key, data) {
     return true;
 }
 
+function _stHeaders() {
+    try {
+        const fn = getContext().getRequestHeaders;
+        if (typeof fn === 'function') return fn();
+    } catch (e) { }
+    return { 'Content-Type': 'application/json' };
+}
+
+export async function uploadImageToDisk(data, kind = 'img') {
+    try {
+        let dataUrl = '';
+        if (data instanceof Blob) {
+            dataUrl = await blobToDataUrl(data);
+        } else if (typeof data === 'string' && data.startsWith('data:')) {
+            dataUrl = data;
+        } else if (typeof data === 'string' && /^https?:\/\//i.test(data)) {
+            const r = await fetch(data);
+            if (!r.ok) return '';
+            dataUrl = await blobToDataUrl(await r.blob());
+        } else {
+            return '';
+        }
+        const m = /^data:image\/([a-z0-9+.-]+);base64,(.*)$/is.exec(String(dataUrl || ''));
+        if (!m) return '';
+        const sub = m[1].toLowerCase();
+        const format = sub === 'jpeg' || sub === 'jpg' ? 'jpg'
+            : sub === 'png' ? 'png'
+                : sub === 'webp' ? 'webp'
+                    : sub === 'gif' ? 'gif' : '';
+        if (!format) return '';
+        const base64 = m[2].replace(/\s+/g, '');
+        if (!base64) return '';
+        const prefix = String(kind || 'img').replace(/[^a-z0-9_-]/gi, '').slice(0, 12) || 'img';
+        const filename = `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+        const res = await fetch('/api/images/upload', {
+            method: 'POST',
+            headers: _stHeaders(),
+            body: JSON.stringify({ image: base64, format, ch_name: IMG_DISK_DIR, filename }),
+        });
+        if (!res.ok) return '';
+        const body = await res.json();
+        const p = body && typeof body.path === 'string' ? body.path.trim() : '';
+        if (!p) return '';
+        const norm = p.startsWith('/') ? p : '/' + p;
+        return isDiskImg(norm) ? norm : '';
+    } catch (e) {
+        console.warn('[Phone] disk image upload failed', e);
+        return '';
+    }
+}
+
+export async function saveImage(data, kind = 'img') {
+    const diskPath = await uploadImageToDisk(data, kind);
+    if (diskPath) return diskPath;
+    const key = newImgKey();
+    try { if (await putImage(key, data)) return key; } catch (e) { }
+    return '';
+}
+
 export async function imageUrl(key) {
+    if (isDiskImg(key)) return key;
     if (imgUrlCache.has(key)) return imgUrlCache.get(key);
     const store = imgStore();
     if (!store) return '';
@@ -64,6 +172,15 @@ export async function imageUrl(key) {
 export function dropImages(keys) {
     const store = imgStore();
     for (const k of keys) {
+        if (isDiskImg(k)) {
+            decodedImgUrls.delete(k);
+            fetch('/api/images/delete', {
+                method: 'POST',
+                headers: _stHeaders(),
+                body: JSON.stringify({ path: k.replace(/^\/+/, '') }),
+            }).catch(() => { });
+            continue;
+        }
         if (typeof k !== 'string' || !k.startsWith(IMG_PREFIX)) continue;
         const u = imgUrlCache.get(k);
         if (u && u.startsWith('blob:')) { try { URL.revokeObjectURL(u); } catch (e) { } }
@@ -81,15 +198,22 @@ export function forgetMessages(list) {
 // one-time move of the old base64 thumbnails out of settings.json
 
 export async function migratePhotos() {
-    if (!imgStore()) return 0;
     let moved = 0;
     for (const id of Object.keys(settings.threads || {})) {
         for (const m of settings.threads[id] || []) {
-            if (!m || typeof m.img !== 'string' || !m.img.startsWith('data:image/')) continue;
-            const key = newImgKey();
-            try {
-                if (await putImage(key, m.img)) { m.imgKey = key; delete m.img; moved++; }
-            } catch (e) { /* stays where it was — nothing is lost */ }
+            if (!m) continue;
+            if (typeof m.img === 'string' && m.img.startsWith('data:image/')) {
+                try {
+                    const ref = await saveImage(m.img, 'att');
+                    if (ref) { m.imgKey = ref; delete m.img; moved++; }
+                } catch (e) { /* stays where it was — nothing is lost */ }
+            }
+            if (typeof m.gen === 'string' && m.gen.startsWith('data:image/')) {
+                try {
+                    const ref = await saveImage(m.gen, 'photo');
+                    if (ref) { m.gen = ref; moved++; }
+                } catch (e) { /* stays where it was — nothing is lost */ }
+            }
         }
     }
     if (moved) { saveSettings(); uiState.lastSig = ''; ((...a) => hooks.onRenderBubbles?.(...a))(); }
@@ -664,7 +788,15 @@ export async function avatarRef(name) {
 
 export async function ownRef(name) {
     const k = lookCfg(name).refKey;
-    if (!k || !imgStore()) return null;
+    if (!k) return null;
+    if (isDiskImg(k)) {
+        try {
+            const r = await fetch(k);
+            if (r.ok) return await blobToDataUrl(await r.blob());
+        } catch (e) { }
+        return null;
+    }
+    if (!imgStore()) return null;
     try {
         const v = await imgStore().getItem(k);
         if (typeof v === 'string' && v.startsWith('data:image/')) return v;
@@ -805,17 +937,15 @@ export async function runGenQueue() {
                 let ref = null;
                 try { ref = await referenceFor(m.name); } catch (e) { ref = null; }
                 const data = await drawWithRetry(photoPrompt(m), (a, b) => toastr.info(t('img_retrying', { a, b })), ref, lensExtras(m.name));
-                const key = newImgKey();
-                let stored = false;
-                try { stored = await putImage(key, data); } catch (e) { stored = false; }
+                const imgRef = await saveImage(data, 'photo');
                 const live = findMsg(job.contactId, job.ts, job.text);   // the thread may have changed meanwhile
                 if (live) {
                     const old = live.gen;                 // a redraw replaces the photo only once the new one is here
-                    if (stored) live.gen = key;
+                    if (imgRef) live.gen = imgRef;
                     else live.gen = typeof data === 'string' ? data : await blobToDataUrl(data);  // no storage: the old way
                     saveSettings();
                     if (old && old !== live.gen) dropImages([old]);
-                } else if (stored) dropImages([key]);
+                } else if (imgRef) dropImages([imgRef]);
                 genState.delete(id);
             } catch (e) {
                 if (uiState.imgCancelled || (e && e.name === 'AbortError' && uiState.imgCancelled)) genState.delete(id);

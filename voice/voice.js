@@ -1,6 +1,6 @@
-import { extension_settings, getContext } from '../../../extensions.js';
-import { cardChar, contactMembers, hooks, settings, uiState } from './state.js';
-import { t } from './i18n.js';
+import { extension_settings, getContext } from '../../../../extensions.js';
+import { cardChar, contactMembers, hooks, settings, uiState } from '../core/state.js';
+import { t } from '../core/i18n.js';
 
 export function ttsCommand() {
     try {
@@ -11,7 +11,7 @@ export function ttsCommand() {
     } catch (e) { return null; }
 }
 /* BUG FIX (2.0.0). Tavern's TTS speaks only names that are in its voice map; anyone
-   else ("Kagetsu", a person inside a world card) ended in its red "not in voicemap"
+   else ("Rowan", a person inside a world card) ended in its red "not in voicemap"
    error. The voice is now picked from what the map really has: the speaker's own voice,
    else the voice of the card they live in, else the map's [Default Voice]. Nothing
    mapped at all → one quiet hint naming who needs a voice, instead of the error. */

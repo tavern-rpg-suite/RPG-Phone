@@ -1,12 +1,12 @@
-import { name1 } from '../../../../script.js';
-import { FEED_PROMPT, FEED_REPLY_PROMPT } from './prompts.js';
-import { cleanLine, escapeHtml, isLocalEndpoint, readJsonLoose, shuffled } from './utils.js';
-import { FEED_MAX, byAlias, feedMissed, feedPeople, feedStore, feedTies, hooks, imgCfg, isPhoneSkin, notify, saveSettings, settings, timeContext, uiState, whenShort, worldLine } from './state.js';
-import { genLang, t } from './i18n.js';
-import { apiKey, apiModel, apiUrl } from './api.js';
-import { cardOf, diaryBlock, mainChatContext } from './diary-bridge.js';
-import { drawErrText, drawWithRetry, dropImages, imageUrl, imgReady, lensExtras, newImgKey, photoPrompt, putImage, referenceFor } from './images.js';
-import { avatarHtml, imgTag, phoneTucked } from './ui-helpers.js';
+import { name1 } from '../../../../../script.js';
+import { FEED_PROMPT, FEED_REPLY_PROMPT } from '../core/prompts.js';
+import { cleanLine, escapeHtml, isLocalEndpoint, readJsonLoose, shuffled } from '../core/utils.js';
+import { FEED_MAX, byAlias, feedMissed, feedPeople, feedStore, feedTies, hooks, imgCfg, isPhoneSkin, notify, saveSettings, settings, timeContext, uiState, whenShort, worldLine } from '../core/state.js';
+import { genLang, t } from '../core/i18n.js';
+import { apiKey, apiModel, apiUrl } from '../core/api.js';
+import { cardOf, diaryBlock, mainChatContext } from '../core/diary-bridge.js';
+import { drawErrText, drawWithRetry, dropImages, imageUrl, imgReady, lensExtras, photoPrompt, preloadImageKeys, referenceFor, saveImage } from './images.js';
+import { avatarHtml, imgTag, phoneTucked } from '../ui/ui-helpers.js';
 
 export function feedName(raw, allowed) {
     const v = String(raw || '').trim().replace(/^@/, '');
@@ -43,7 +43,7 @@ export function feedRecent(k = 6) {
 
 export const postShown = p => !p.at || p.at <= Date.now();
 
-const RE_FEED_PHOTO_TAG = /(?:[\p{Extended_Pictographic}\u{FE0F}\u{200D}]\s*)*\[\s*(?:photo(?:graph)?|foto|pics?|picture|image|selfie|snapshot|фото(?:графи\p{L}*|чк\p{L}*)?|фотк\p{L}*|снимок|картинк\p{L}*)\s*[:：\-–—]\s*([^\]\n]*)(?:\]|$)/giu;
+const RE_FEED_PHOTO_TAG = /(?:[\p{Extended_Pictographic}\u{FE0F}\u{200D}]\s*)*\[\s*(?:(?:sent|sends|sending|shares?|sharing|attach(?:es|ed)?|отправил[аи]?|отправляю|скинул[аи]?|скидываю|прислал[аи]?|присылаю)\s+)?(?:a\s+|an\s+)?(?:photo(?:graph)?|foto|pics?|picture|image|selfie|snapshot|фото(?:графи\p{L}*|чк\p{L}*)?|фотк\p{L}*|снимок|картинк\p{L}*)\s*[:：\-–—]\s*([^\]\n]*)(?:\]|$)/giu;
 
 export function cleanFeedText(rawText, existingPhoto = '') {
     let photo = String(existingPhoto || '').trim();
@@ -207,9 +207,10 @@ export async function drawFeedPhoto(postId) {
         let ref = null;
         try { ref = await referenceFor(post.author); } catch (e) { ref = null; }
         const data = await drawWithRetry(photoPrompt({ name: post.author, text: `[photo: ${post.photo}]` }), (a, b) => toastr.info(t('img_retrying', { a, b })), ref, lensExtras(post.author));
-        const key = newImgKey();
+        const imgRef = await saveImage(data, 'feed');
         const live = feedStore().posts.find(x => x.id === postId);
-        if (live && await putImage(key, data)) { if (live.imgKey) dropImages([live.imgKey]); live.imgKey = key; saveSettings(); }
+        if (live && imgRef) { if (live.imgKey) dropImages([live.imgKey]); live.imgKey = imgRef; saveSettings(); }
+        else if (imgRef) dropImages([imgRef]);
     } catch (e) { toastr.warning(drawErrText(e)); console.warn('[Phone] feed photo failed', e); }
     finally { feedDrawing.delete(postId); ((...a) => hooks.onRenderBubbles?.(...a))(); }
 }
@@ -275,12 +276,12 @@ export function renderFeedApp(box) {
     // the comment being typed survives a redraw
     const typing = box.querySelector('.rph-fd-in:focus');
     const keepId = typing && typing.closest('.rph-fd-post')?.dataset.id, keepVal = typing && typing.value;
-    const sc = box.querySelector('.rph-appbody');
+    const sc = box.querySelector('.rph-appbody.rph-fd');
     // (2.1.1) a like or opening the comments re-drew the whole feed, every card replaying
     // its entrance — the feed twitched. Same head and no notice: only the cards that
     // changed are swapped (without the entrance), new ones come in, gone ones leave.
     const frameSig = head + off + empty + (settings.feedOn ? feedStories(f) : '') + clearAll;
-    if (sc && box.dataset.frame === frameSig) {
+    if (sc && box.querySelector('.rph-apphead.feed') && box.dataset.frame === frameSig) {
         const old = new Map([...sc.querySelectorAll(':scope > .rph-fd-post')].map(el => [el.dataset.id, el]));
         let prev = null;
         for (const [id, h] of items) {
@@ -307,7 +308,8 @@ export function renderFeedApp(box) {
     }
     box.dataset.sig = html;
     if (keepId) { const inp = box.querySelector(`.rph-fd-post[data-id="${CSS.escape(keepId)}"] .rph-fd-in`); if (inp && inp !== document.activeElement) { inp.value = keepVal; inp.focus(); } }
-    box.querySelectorAll('img.rph-img[data-key]:not([src])').forEach(async im => { const u = await imageUrl(im.dataset.key); if (u && im.isConnected) im.src = u; });
+    preloadImageKeys(posts.slice(0, 8).map(x => x.imgKey).filter(Boolean));
+    box.querySelectorAll('img.rph-img[data-key]:not([src])').forEach(async im => { im.decoding = 'async'; const u = await imageUrl(im.dataset.key); if (u && im.isConnected) im.src = u; });
 }
 
 export const feedCmtOpen = new Set();   // (2.1.6) posts whose every comment is shown (otherwise the last two)
@@ -336,7 +338,7 @@ export function onFeedClick(e) {
         if (!['__proto__', 'constructor', 'prototype'].includes(post.author)) f.storySeen[post.author] = post.ts;
         saveSettings(); ((...a) => hooks.onRenderBubbles?.(...a))();
         const card = document.querySelector(`#rph-layer .rph-fd-post[data-id="${CSS.escape(id)}"]`);
-        if (card) { card.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash'); }
+        if (card) { card.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); card.classList.remove('flash'); requestAnimationFrame(() => card.classList.add('flash')); }
         return;
     }
     if (act === 'del') {

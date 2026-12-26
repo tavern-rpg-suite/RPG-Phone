@@ -1,13 +1,13 @@
-import { characters } from '../../../../script.js';
-import { getContext } from '../../../extensions.js';
-import { escapeHtml } from './utils.js';
-import { GROUP_MAX, GROUP_PREFIX, activeNames, cardChar, castList, contactLabel, createGroup, currentContact, deleteGroup, groupCandidates, groupContactId, hooks, isOwnGroup, openContact, ownGroup, saveSettings, settings, statusOf, talkWord, uiState, unreadOf, updateGroup } from './state.js';
-import { t } from './i18n.js';
-import { dropImages, forgetMessages, imageUrl, imgStore, lookCfg, lookEdit, newImgKey, recognizeLook, referenceInfo, shrinkToDataUrl } from './images.js';
-import { geminiSpeak, voicePin } from './voice.js';
+import { characters } from '../../../../../script.js';
+import { getContext } from '../../../../extensions.js';
+import { escapeHtml } from '../core/utils.js';
+import { GROUP_MAX, GROUP_PREFIX, activeNames, cardChar, castList, contactLabel, createGroup, currentContact, deleteGroup, groupCandidates, groupContactId, hooks, isOwnGroup, openContact, ownGroup, saveSettings, settings, statusOf, talkWord, uiState, unreadOf, updateGroup } from '../core/state.js';
+import { t } from '../core/i18n.js';
+import { dropImages, forgetMessages, imageUrl, imgStore, lookCfg, lookEdit, newImgKey, recognizeLook, referenceInfo, saveImage, shrinkToDataUrl } from '../features/images.js';
+import { geminiSpeak, voicePin } from '../voice/voice.js';
 import { UNKNOWN_AVA, avatarHtml, contactAva, groupAvaHtml } from './ui-helpers.js';
-import { contactCardHtml, learnPairs, recallMoments, voiceWho } from './relationships.js';
-import { deleteUnknown, endCall, startCall } from './calls.js';
+import { contactCardHtml, learnPairs, recallMoments, voiceWho } from '../features/relationships.js';
+import { deleteUnknown, endCall, startCall } from '../voice/calls.js';
 import { enhanceSelects } from './picks.js';
 
 export function renderLookEditor(row, card, who) {
@@ -174,13 +174,42 @@ export function renderRoster() {
     body[0].dataset.sig = html;
     const scroller = body[0].closest('.rph-appbody') || document.getElementById('rph-roster');
     const keepTop = scroller ? scroller.scrollTop : 0;
+    // a redraw must not take the field out from under the player: remember where they are typing
+    const act = document.activeElement;
+    let typing = null;
+    if (act && body[0].contains(act) && act.matches('input[type="text"], input:not([type]), textarea') && uiState.rosterDetail === uiState.rosterShown) {
+        const sel = act.tagName + [...act.classList].map(c => '.' + CSS.escape(c)).join('');
+        typing = { sel, i: [...body[0].querySelectorAll(sel)].indexOf(act), v: act.value, dirty: act.value !== act.defaultValue, a: act.selectionStart, b: act.selectionEnd };
+    }
     body.html(html);
     enhanceSelects(body[0]);
     // (2.1.5) the card slides in when it is opened — not again on every tab or field change
-    if (uiState.rosterDetail && uiState.rosterDetail !== uiState.rosterShown) body[0].querySelector('.rph-card')?.classList.add('enter');
+    if (uiState.rosterDetail && uiState.rosterDetail !== uiState.rosterShown) {
+        clearTimeout(uiState.rosterSlideTimer);
+        body[0].classList.remove('rph-roster-slide-back');
+        body[0].querySelector('.rph-card')?.classList.add('enter');
+    }
+    if (!uiState.rosterDetail && uiState.rosterSlideBack) {
+        uiState.rosterSlideBack = false;
+        clearTimeout(uiState.rosterSlideTimer);
+        if (body[0].classList.contains('rph-roster-slide-back')) {
+            body[0].classList.remove('rph-roster-slide-back');
+            void body[0].offsetWidth;
+        }
+        body[0].classList.add('rph-roster-slide-back');
+        uiState.rosterSlideTimer = setTimeout(() => body[0].classList.remove('rph-roster-slide-back'), 230);
+    }
     uiState.rosterShown = uiState.rosterDetail;
     if (scroller) scroller.scrollTop = keepTop;
     if (uiState.rosterDetail) { const lr = body[0].querySelector('.rph-lookrow'); if (lr) { renderLookEditor(lr, uiState.rosterDetail, uiState.rosterDetail); enhanceSelects(lr); } body[0].querySelectorAll('img.rph-img[data-key]:not([src])').forEach(async im => { const u = await imageUrl(im.dataset.key); if (u && im.isConnected) im.src = u; }); }
+    if (typing) {
+        const el = body[0].querySelectorAll(typing.sel)[typing.i];
+        if (el) {
+            if (typing.dirty) { el.value = typing.v; el.addEventListener('blur', () => $(el).trigger('change'), { once: true }); }
+            el.focus({ preventScroll: true });
+            try { el.setSelectionRange(typing.a, typing.b); } catch (e) { /* not a text field */ }
+        }
+    }
     if (body[0].dataset.wired) return;
     body[0].dataset.wired = '1';
 
@@ -314,7 +343,7 @@ export function renderRoster() {
     body.on('click.rph', '.rph-rel-recall', function () { recallMoments(String(this.dataset.name)); });
     body.on('click.rph', '.rph-rel-pairs', function () { learnPairs(String(this.dataset.name)); });
     body.on('click.rph', '.rph-card-btn', function (e) { e.stopPropagation(); body[0].dataset.sig = ''; uiState.rosterEdit = null; uiState.rosterTab = 'history'; uiState.rosterDetail = String(this.dataset.name); renderRoster(); if (uiState.kbNav) body.find('.rph-card-back, .rph-card-tab[aria-selected="true"]').first().trigger('focus'); });
-    body.on('click.rph', '.rph-card-back', function () { const n = uiState.rosterDetail; body[0].dataset.sig = ''; uiState.rosterDetail = null; renderRoster(); if (uiState.kbNav) body.find(`.rph-card-btn[data-name="${CSS.escape(n || '')}"]`).trigger('focus'); });
+    body.on('click.rph', '.rph-card-back', function () { const n = uiState.rosterDetail; body[0].dataset.sig = ''; uiState.rosterSlideBack = true; uiState.rosterDetail = null; renderRoster(); if (uiState.kbNav) body.find(`.rph-card-btn[data-name="${CSS.escape(n || '')}"]`).trigger('focus'); });
     body.on('click.rph', '.rph-card-call', function () { const n = String(this.dataset.name); settings.active[n] = true; uiState.rosterDetail = null; if (!startCall(n, 'out')) toastr.info(t('call_busy')); renderRoster(); });
     body.on('click.rph', '.rph-card-write', function () { const n = String(this.dataset.name); settings.active[n] = true; uiState.rosterDetail = null; $('#rph-roster').removeClass('visible'); openContact(n); renderRoster(); });
     body.on('keydown.rph', '.rph-toggle', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); $(this).trigger('click'); } });
@@ -394,7 +423,7 @@ export function renderRoster() {
         if (v) settings.aliases[n] = v; else delete settings.aliases[n];
         $(this).val(v);
         saveSettings();
-        uiState.lastSig = ''; ((...a) => hooks.onRenderBubbles?.(...a))();
+        setTimeout(() => { uiState.lastSig = ''; hooks.onRenderBubbles?.(); }, 0);
     });
     body.on('change.rph', '.rph-cast-in:not(.rph-alias-in)', function () {
         const n = String($(this).closest('.rph-castrow').data('name'));
@@ -405,7 +434,7 @@ export function renderRoster() {
         const b = body.find(`.rph-cast-btn[data-name="${CSS.escape(n)}"]`);
         const k = v ? v.split(', ').length : 0;
         b.toggleClass('has', !!k).html(k ? `<b>${k}</b>` : '');
-        uiState.lastSig = ''; ((...a) => hooks.onRenderBubbles?.(...a))();
+        setTimeout(() => { uiState.lastSig = ''; hooks.onRenderBubbles?.(); }, 0);
     });
     /* «Внешность для фото»: one card, and the people living inside it */
     body.on('click.rph', '.rph-look-btn', function (e) {
@@ -441,16 +470,15 @@ export function renderRoster() {
         const f = this.files && this.files[0];
         this.value = '';
         if (!f || !/^image\//.test(f.type || '')) return;
-        if (!imgStore()) { toastr.warning(t('wall_nostore')); return; }
         const u = URL.createObjectURL(f);
         const data = await shrinkToDataUrl(u);
         URL.revokeObjectURL(u);
         if (!data) { toastr.warning(t('err')); return; }
         const L = lookEdit(row.dataset.who);
-        const key = newImgKey();
-        try { await imgStore().setItem(key, data); } catch (e) { toastr.warning(t('wall_nostore')); return; }
-        if (L.refKey) dropImages([L.refKey]);
-        L.refKey = key;
+        const ref = await saveImage(data, 'ref');
+        if (!ref) { toastr.warning(t('wall_nostore')); return; }
+        if (L.refKey && L.refKey !== ref) dropImages([L.refKey]);
+        L.refKey = ref;
         saveSettings();
         renderLookEditor(row, row.dataset.name, row.dataset.who);
         enhanceSelects(row);
