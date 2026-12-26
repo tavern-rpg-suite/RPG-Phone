@@ -2,9 +2,9 @@
 
 # RPG Phone
 
-<p>
-<img width="2720" height="1530" alt="RPG Phone banner" src="https://github.com/user-attachments/assets/06f58054-f1e0-4646-8281-f04e73f01fde" />
-</p>
+
+![main](screenshots/main.jpeg)
+
 
 A SillyTavern extension that adds a separate **in-world phone** to your roleplay. Characters can text, send photos and voice notes, post in a social feed, and call you on their own — without cluttering your main chat.
 
