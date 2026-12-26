@@ -2,9 +2,7 @@
 
 # RPG Phone
 
-<p>
-<img width="2720" height="1530" alt="Баннер RPG Phone" src="https://github.com/user-attachments/assets/06f58054-f1e0-4646-8281-f04e73f01fde" />
-</p>
+![main](screenshots/main.jpeg)
 
 Расширение для SillyTavern, которое добавляет в ролевую игру отдельный **телефон**. Персонажи сами пишут сообщения, присылают фото и голосовые, ведут ленту и звонят — всё это живёт отдельно от основного чата.
 
