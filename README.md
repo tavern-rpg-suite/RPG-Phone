@@ -53,6 +53,17 @@ A SillyTavern extension that adds a separate **in-world phone** to your roleplay
 
 ---
 
+## Recommended models
+
+These models were tested with RPG Phone and work well out of the box (any other OpenAI-compatible models work too):
+
+| Purpose | Model |
+|---|---|
+| **Text & chats** | `minimax-m2.1` |
+| **Cloud TTS (voice)** | `fish-audio/s3-pro` |
+| **Photos from characters** | `google/gemini-3.1-flash-image` |
+
+---
 ## Quick start
 
 Follow these 5 steps to send your first message in a couple of minutes.
