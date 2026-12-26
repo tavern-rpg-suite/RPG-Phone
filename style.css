@@ -840,6 +840,9 @@ body[data-rph-skin="modern"] #rph-btn { background: linear-gradient(145deg, #3a3
 .rph-settings .rph-sub { margin: 8px 0; border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, .15)); border-radius: 8px; background: rgba(0, 0, 0, .12); }
 /* framed sections, the same as in Vitals and Living Scene */
 .rph-settings .rph-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 0 6px; }
+.rph-settings .rph-langrow { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.rph-settings .rph-langrow label { white-space: nowrap; font-size: 12.5px; margin: 0; }
+.rph-settings .rph-langrow input { flex: 1; min-width: 0; margin: 0; }
 .rph-settings .rph-top .checkbox_label { margin: 0; }
 .rph-settings .rph-top select.text_pole { width: auto; margin: 0; }
 .rph-settings .rph-box { margin: 8px 0; border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, .15)); border-radius: 8px; padding: 8px 10px 10px; background: rgba(0, 0, 0, .12); }
@@ -1676,7 +1679,8 @@ body[data-rph-skin="modern"] .rph-grp-new { color: #0a6fd6; }
 .rph-gal-cell:hover .rph-img { transform: scale(1.04); }
 .rph-gal-cell:focus-visible { outline: 2px solid var(--ph-accent); outline-offset: 1px; }
 .rph-gal-star { position: absolute; top: 4px; right: 4px; font-size: 11px; color: #ffd257; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .6)); }
-.rph-gal-view { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: #0b0b10; color: #f3f3f6; animation: rph-view-in .2s cubic-bezier(.2, .8, .3, 1); }
+.rph-gal-view { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: #0b0b10; color: #f3f3f6; }
+.rph-gal-view.enter { animation: rph-view-in .2s cubic-bezier(.2, .8, .3, 1); }
 .rph-gal-top { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
 .rph-gal-top .rph-tbtn { color: #fff; border: 0; background: transparent; }
 .rph-gal-top span { display: flex; flex-direction: column; line-height: 1.2; }
@@ -2135,7 +2139,7 @@ img.rph-ava { object-fit: cover; object-position: 50% 18%; background: var(--ph-
 #rph-layer .rph-badge-n.quiet { background: var(--ph-muted); color: var(--ph-field-bg, #fff); }
 /* (2.1.5) a contact card slides in over the list, a sheet rises — screens with depth, not flat swaps */
 #rph-layer .rph-roster-in .rph-card.enter { animation: rph-push-in .24s cubic-bezier(.2, .8, .3, 1); }
-#rph-layer .rph-map-sheet, #rph-layer .rph-gal-view { animation: rph-sheet-up .26s cubic-bezier(.2, .8, .3, 1); }
+#rph-layer .rph-map-sheet, #rph-layer .rph-gal-view.enter { animation: rph-sheet-up .26s cubic-bezier(.2, .8, .3, 1); }
 @keyframes rph-sheet-up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { #rph-layer .rph-roster-in .rph-card.enter, #rph-layer .rph-map-sheet, #rph-layer .rph-gal-view { animation: none; } }
 

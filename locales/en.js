@@ -36,7 +36,7 @@ export const en = {
     api_nomodel: 'the provider has no model {m}', api_unreach: 'Cannot reach {url}',
     title: 'Phone', hdr: 'RPG Phone',
     ph: 'Type a message…', caption_ph: 'Add a caption…', pend_remove: 'Remove', roster: 'Who is online', no_chars: 'No characters available.',
-    set_enable: 'Enable the phone', set_lang: 'Language', set_api: 'API',
+    set_enable: 'Enable the phone', set_lang: 'Language', set_reply_lang: 'Reply language', set_reply_lang_ph: 'Auto (e.g. English, Russian, Japanese)', set_api: 'API',
     set_url: 'URL — https://openrouter.ai/api/v1', set_key: 'API key', set_model: 'Model — e.g. google/gemma-4-31b-it', set_temp: 'Temperature',
     set_ctx: 'Context, tokens', set_msgs: 'From the main chat',
     set_maxtok: 'Reply length, tokens', truncated: 'The provider cut the reply — raise "Reply length".',

@@ -210,6 +210,7 @@ export const defaults = {
     maxTokens: 900,         // reply budget; some providers cut hard at their own default
     mainChatMessages: 10,
     prompt: DEFAULT_PROMPT,
+    replyLang: '',
 
     // initiative engine
     threadMemory: 24,       // how much of THIS phone conversation they re-read each time
@@ -389,7 +390,10 @@ export function loadSettings() {
     if (!settings.images || typeof settings.images !== 'object') settings.images = { ...IMG_DEF };
     for (const k in IMG_DEF) if (settings.images[k] === undefined) settings.images[k] = IMG_DEF[k];
     comfyCfg();
-    // prompt templates: an existing prompt that is not the stock one is YOUR prompt — keep it as such
+    settings.replyLang = typeof settings.replyLang === 'string' ? settings.replyLang.trim().slice(0, 60) : '';
+    // prompt templates: migrate removed 'otome' -> 'main' and 'short' -> 'custom' without losing text
+    if (settings.promptPreset === 'otome') { settings.promptPreset = 'main'; settings.prompt = DEFAULT_PROMPT; }
+    else if (settings.promptPreset === 'short') { settings.promptPreset = 'custom'; }
     if (!PROMPT_PRESETS.some(p => p.id === settings.promptPreset) && settings.promptPreset !== 'custom') {
         settings.promptPreset = settings.prompt === DEFAULT_PROMPT ? 'main' : 'custom';
     }
@@ -401,7 +405,8 @@ export function loadSettings() {
     if (typeof settings.wrongChatDay !== 'string') settings.wrongChatDay = '';
     if (typeof settings.warmGroupDay !== 'string') settings.warmGroupDay = '';
     for (const k of Object.keys(settings.charPrompt)) {
-        const v = settings.charPrompt[k];
+        let v = settings.charPrompt[k];
+        if (v === 'otome') { v = 'main'; settings.charPrompt[k] = 'main'; }
         if (UNSAFE_KEYS.has(k) || typeof v !== 'string' || !PROMPT_PRESETS.some(p => p.id === v)) delete settings.charPrompt[k];
     }
     if (!settings.voiceCall || typeof settings.voiceCall !== 'object' || Array.isArray(settings.voiceCall)) settings.voiceCall = { ...VOICE_CALL_DEF };

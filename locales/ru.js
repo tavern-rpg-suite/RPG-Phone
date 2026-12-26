@@ -36,7 +36,7 @@ export const ru = {
     api_nomodel: 'модели {m} у провайдера нет', api_unreach: 'Не достучаться до {url}',
     title: 'Телефон', hdr: 'RPG Телефон',
     ph: 'Написать…', caption_ph: 'Подпись к фото…', pend_remove: 'Убрать', roster: 'Кто на связи', no_chars: 'Нет доступных персонажей.',
-    set_enable: 'Включить телефон', set_lang: 'Язык', set_api: 'API',
+    set_enable: 'Включить телефон', set_lang: 'Язык', set_reply_lang: 'Язык ответов модели', set_reply_lang_ph: 'Авто (напр. Русский, English, 日本語)', set_api: 'API',
     set_url: 'URL — https://openrouter.ai/api/v1', set_key: 'API-ключ', set_model: 'Модель — например google/gemma-4-31b-it', set_temp: 'Температура',
     set_ctx: 'Контекст, токены', set_msgs: 'Из основного чата',
     set_maxtok: 'Длина ответа, токены', truncated: 'Ответ обрезан провайдером — увеличь «Длину ответа».',

@@ -26,6 +26,10 @@ export function settingsHtml() {
                 <label class="checkbox_label"><input type="checkbox" id="rph-enabled"><span>${t('set_enable')}</span></label>
                 <select id="rph-lang" class="text_pole" title="${escapeHtml(t('set_lang'))}" aria-label="${escapeHtml(t('set_lang'))}">${LANGUAGES.map(l => `<option value="${escapeHtml(l.code)}">${escapeHtml(l.label)}</option>`).join('')}</select>
             </div>
+            <div class="rph-langrow">
+                <label for="rph-reply-lang">${t('set_reply_lang')}</label>
+                <input type="text" id="rph-reply-lang" class="text_pole" maxlength="60" placeholder="${escapeHtml(t('set_reply_lang_ph'))}">
+            </div>
 
             <div class="rph-box"><div class="rph-boxhead">📱 ${t('set_skin')}</div>
             <div class="rph-skins">${tile('arc', 'arc')}${tile('cute', 'cute')}${tile('goth', 'goth')}${tile('lace', 'lace')}${tile('modern', 'modern')}</div>
@@ -321,6 +325,10 @@ export function setupUI() {
         $('.rph-settings .rph-drawer-toggle .inline-drawer-icon').removeClass('down').addClass('up');
         renderBubbles(); renderRoster();
     });
+    $('#rph-reply-lang').val(settings.replyLang || '').on('input change', function () {
+        settings.replyLang = String($(this).val() || '').trim().slice(0, 60);
+        saveSettings();
+    });
 
     const showSkin = () => {
         $('.rph-skintile').removeClass('on').attr('aria-pressed', 'false')
@@ -426,13 +434,13 @@ export function setupUI() {
         settings.prompt = $(this).val();
         // an edited template is your own prompt from now on
         const p = PROMPT_PRESETS.find(x => x.id === settings.promptPreset);
-        if (!p || p.text !== settings.prompt) { settings.promptPreset = 'custom'; settings.promptCustom = settings.prompt; $('#rph-preset').val('custom'); }
+        if (!p || p.text !== settings.prompt) { settings.promptPreset = 'custom'; settings.promptCustom = settings.prompt; $('#rph-preset').val('custom'); syncPick(document.getElementById('rph-preset')); }
         saveSettings();
     });
     $('#rph-prompt-reset').on('click', () => {
         if (settings.promptPreset === 'custom') settings.promptCustom = settings.prompt;
         settings.prompt = DEFAULT_PROMPT; settings.promptPreset = 'main';
-        $('#rph-prompt').val(DEFAULT_PROMPT); $('#rph-preset').val('main'); saveSettings();
+        $('#rph-prompt').val(DEFAULT_PROMPT); $('#rph-preset').val('main'); syncPick(document.getElementById('rph-preset')); saveSettings();
     });
 
     /* wallpaper, lighter arc */

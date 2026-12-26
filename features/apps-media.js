@@ -5,7 +5,7 @@ import { MAIL_KINDS, cardChar, classify, contactLabel, contactList, contactMembe
 import { genLang, t } from '../core/i18n.js';
 import { apiKey } from '../core/api.js';
 import { cardOf, diaryBlock, mainChatContext } from '../core/diary-bridge.js';
-import { cardFor, dropImages, imageUrl } from './images.js';
+import { cardFor, dropImages, imageUrl, preloadImageKeys } from './images.js';
 import { avatarHtml, imgTag } from '../ui/ui-helpers.js';
 import { enhanceSelects } from '../ui/picks.js';
 import { feedCall } from './feed.js';
@@ -44,14 +44,39 @@ export function renderGalleryApp(box) {
     const open = uiState.galOpen ? all.find(x => x.key === uiState.galOpen) : null;
     if (uiState.galOpen && !open) uiState.galOpen = '';
     const chip = (v, label) => `<button type="button" class="rph-gal-chip" data-gal="filter" data-v="${escapeHtml(v)}" aria-pressed="${uiState.galFilter === v}">${label}</button>`;
-    const html = `<div class="rph-apphead gallery"><button type="button" class="rph-tbtn" data-act="home" aria-label="${escapeHtml(t('lk_home'))}" data-focus><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><b>${escapeHtml(t('app_gallery'))}</b><span class="rph-tbtn-gap"></span></div>
+    const baseHtml = `<div class="rph-apphead gallery"><button type="button" class="rph-tbtn" data-act="home" aria-label="${escapeHtml(t('lk_home'))}" data-focus><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><b>${escapeHtml(t('app_gallery'))}</b><span class="rph-tbtn-gap"></span></div>
         <div class="rph-appbody rph-gal">
             ${all.length ? `<div class="rph-gal-chips">${chip('', escapeHtml(t('gal_all')))}${chip('*', `<i class="fa-solid fa-star" aria-hidden="true"></i> ${escapeHtml(t('gal_favs'))}`)}${people.map(p => chip(p, escapeHtml(p))).join('')}</div>` : ''}
             ${list.length ? `<div class="rph-gal-grid">${list.map(x => `<button type="button" class="rph-gal-cell" data-gal="open" data-key="${escapeHtml(x.key)}" aria-label="${escapeHtml(t('gal_open', { name: x.who }))}">${imgTag(x.key)}${settings.favs[x.key] ? '<i class="fa-solid fa-star rph-gal-star" aria-hidden="true"></i>' : ''}</button>`).join('')}</div>`
             : `<div class="rph-fd-off"><i class="fa-solid fa-images" aria-hidden="true"></i><p>${escapeHtml(t(all.length ? 'gal_none_here' : 'gal_empty'))}</p></div>`}
-        </div>
-        ${open ? `<div class="rph-gal-view" role="dialog" aria-modal="true" tabindex="-1" aria-label="${escapeHtml(t('gal_open', { name: open.who }))}">
-            <div class="rph-gal-top"><button type="button" class="rph-tbtn" data-gal="close" aria-label="${escapeHtml(t('gal_close'))}" data-focus><i class="fa-solid fa-xmark" aria-hidden="true"></i></button><span><b>${escapeHtml(open.who)}</b><small>${escapeHtml(whenShort(open.ts))}${open.src === 'feed' ? ' · ' + escapeHtml(t('app_feed')) : ''}</small></span></div>
+        </div>`;
+
+    let view = box.querySelector('.rph-gal-view');
+    if (box.dataset.gridSig !== baseHtml) {
+        const sc = box.querySelector('.rph-appbody'); const top = sc ? sc.scrollTop : 0;
+        const keepChipsLeft = box.querySelector('.rph-gal-chips')?.scrollLeft || 0;
+        // Detach existing open viewer so updating grid/fav badges never unmounts or replays animation
+        const keptView = (open && view) ? view : null;
+        if (keptView) keptView.remove();
+        box.innerHTML = baseHtml;
+        box.dataset.gridSig = baseHtml;
+        if (keptView) box.appendChild(keptView);
+        view = keptView;
+        const nsc = box.querySelector('.rph-appbody'); if (nsc) nsc.scrollTop = top;
+        const nc = box.querySelector('.rph-gal-chips'); if (nc && keepChipsLeft) nc.scrollLeft = keepChipsLeft;
+        box.querySelectorAll('.rph-gal-grid img.rph-img[data-key]:not([src])').forEach(async im => { const u = await imageUrl(im.dataset.key); if (u && im.isConnected) im.src = u; });
+    }
+
+    if (!open) {
+        if (view) view.remove();
+        if (uiState.galLast) {
+            box.querySelector(`.rph-gal-cell[data-key="${CSS.escape(uiState.galLast)}"]`)?.focus({ preventScroll: true });
+            uiState.galLast = '';
+        }
+        return;
+    }
+
+    const viewInner = `<div class="rph-gal-top"><button type="button" class="rph-tbtn" data-gal="close" aria-label="${escapeHtml(t('gal_close'))}" data-focus><i class="fa-solid fa-xmark" aria-hidden="true"></i></button><span><b>${escapeHtml(open.who)}</b><small>${escapeHtml(whenShort(open.ts))}${open.src === 'feed' ? ' · ' + escapeHtml(t('app_feed')) : ''}</small></span></div>
             <div class="rph-gal-pic">${imgTag(open.key)}</div>
             ${open.caption ? `<p class="rph-gal-cap">${escapeHtml(String(open.caption).slice(0, 300))}</p>` : ''}
             <div class="rph-gal-acts">
@@ -60,19 +85,33 @@ export function renderGalleryApp(box) {
                 ${open.where ? `<button type="button" class="rph-gal-act" data-gal="chat" aria-label="${escapeHtml(t('gal_chat'))}"><i class="fa-solid fa-comment" aria-hidden="true"></i></button>` : ''}
                 <button type="button" class="rph-gal-act danger" data-gal="del" aria-label="${escapeHtml(t('gal_del'))}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
                 <button type="button" class="rph-gal-act" data-gal="next" aria-label="${escapeHtml(t('gal_next'))}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-            </div>
-        </div>` : ''}`;
-    if (box.dataset.sig === html) return;
-    const sc = box.querySelector('.rph-appbody'); const top = sc ? sc.scrollTop : 0;
-    const keepChipsLeft = box.querySelector('.rph-gal-chips')?.scrollLeft || 0;
-    box.innerHTML = html; box.dataset.sig = html;
-    const nsc = box.querySelector('.rph-appbody'); if (nsc) nsc.scrollTop = top;
-    const nc = box.querySelector('.rph-gal-chips'); if (nc && keepChipsLeft) nc.scrollLeft = keepChipsLeft;
-    box.querySelectorAll('img.rph-img[data-key]:not([src])').forEach(async im => { const u = await imageUrl(im.dataset.key); if (u && im.isConnected) im.src = u; });
-    // the open picture holds the focus, so the arrows and Escape reach it; closed, the focus goes back to its cell
-    const view = box.querySelector('.rph-gal-view');
-    if (view) view.focus({ preventScroll: true });
-    else if (uiState.galLast) { box.querySelector(`.rph-gal-cell[data-key="${CSS.escape(uiState.galLast)}"]`)?.focus({ preventScroll: true }); uiState.galLast = ''; }
+            </div>`;
+
+    const isNewView = !view;
+    if (!view) {
+        view = document.createElement('div');
+        view.className = 'rph-gal-view enter';
+        view.setAttribute('role', 'dialog');
+        view.setAttribute('aria-modal', 'true');
+        view.tabIndex = -1;
+        view.addEventListener('animationend', () => view.classList.remove('enter'), { once: true });
+        setTimeout(() => { if (view.isConnected) view.classList.remove('enter'); }, 260);
+        box.appendChild(view);
+    }
+    view.setAttribute('aria-label', t('gal_open', { name: open.who }));
+    if (view.dataset.sig !== viewInner) {
+        view.innerHTML = viewInner;
+        view.dataset.sig = viewInner;
+        view.querySelectorAll('img.rph-img[data-key]:not([src])').forEach(async im => { const u = await imageUrl(im.dataset.key); if (u && im.isConnected) im.src = u; });
+    }
+    if (isNewView) view.focus({ preventScroll: true });
+
+    // Preload immediate neighbors so flipping prev/next is instant
+    const idx = list.findIndex(x => x.key === open.key);
+    if (idx >= 0 && list.length > 1) {
+        const neighbors = [list[(idx + 1) % list.length]?.key, list[(idx - 1 + list.length) % list.length]?.key].filter(Boolean);
+        preloadImageKeys(neighbors);
+    }
 }
 
 export function onGalleryClick(e) {

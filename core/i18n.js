@@ -14,4 +14,8 @@ export function t(k, v) {
     if (v) for (const key in v) s = s.split('{' + key + '}').join(v[key]);
     return s;
 }
-export function genLang() { return settings.language === 'en' ? 'English' : 'Russian'; }
+export function genLang() {
+    const custom = String(settings.replyLang || '').trim();
+    if (custom) return custom;
+    return settings.language === 'en' ? 'English' : 'Russian';
+}

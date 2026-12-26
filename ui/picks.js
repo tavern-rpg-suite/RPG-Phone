@@ -85,6 +85,7 @@ function openSelectPop(sel, btn) {
     const pop = document.createElement('div');
     pop.className = 'rph-pick-pop';
     pop.setAttribute('role', 'listbox');
+    ['click', 'mousedown', 'pointerdown'].forEach(ev => pop.addEventListener(ev, e => e.stopPropagation()));
     const inSettings = !!sel.closest('.rph-settings');
     pop.dataset.rphScope = inSettings ? 'settings' : 'phone';
     pop.dataset.rphSkin = document.body.dataset.rphSkin || 'arc';
@@ -110,7 +111,8 @@ function openSelectPop(sel, btn) {
             ob.textContent = opt.textContent || opt.value;
         }
         ob.disabled = !!opt.disabled;
-        ob.addEventListener('click', () => {
+        ob.addEventListener('click', e => {
+            e.stopPropagation();
             if (opt.disabled) return;
             sel.value = opt.value;
             syncPick(sel);
@@ -141,7 +143,9 @@ function openSelectPop(sel, btn) {
     openPop = pop;
     openBtn = btn;
     const active = pop.querySelector('.rph-pick-opt.active');
-    if (active) active.scrollIntoView({ block: 'nearest' });
+    if (active) {
+        pop.scrollTop = Math.max(0, active.offsetTop - Math.round((pop.clientHeight - active.offsetHeight) / 2));
+    }
 }
 
 export function enhanceSelects(root) {

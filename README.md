@@ -69,7 +69,7 @@ These models were tested with RPG Phone and work well out of the box (any other 
 Follow these 5 steps to send your first message in a couple of minutes.
 
 ### 1. Turn the phone on and pick a language
-Open **Extensions → RPG Phone**. Check **Enable the phone** and select **English** or **Русский** on the right.
+Open **Extensions → RPG Phone**. Check **Enable the phone** and select **English** or **Русский** on the right. To make characters reply in a different language than the UI, type it into **Reply language** right below (leave empty for automatic).
 
 ### 2. Fill in the text API
 In the **API** block, enter your **URL** (for example `https://openrouter.ai/api/v1`), **API key**, and **Model** (for example `google/gemma-4-31b-it`). If you already use **Tavern RPG Engine**, leave the key empty to borrow it. Local servers work without a key.
@@ -163,6 +163,8 @@ When a character sends a photo description:
 ## Skins and built-in apps
 
 Open **Extensions → RPG Phone → Skin** to switch between floating **Bubbles** and four full phone shells (**Cute**, **Gothic**, **Lace**, **Classic**). You can also set a custom wallpaper, scale the phone (`80%`–`130%`), and use built-in apps: **Messages**, **Feed**, **Gallery**, **Calendar**, **Maps**, **Mail**, **Music**, **Shop**, and **Contacts**.
+
+![Phone skins: Classic, Cute, Gothic and Lace](screenshots/phone-skins.png)
 
 <p>
 <img width="210" alt="Phone Home Screen" src="screenshots/home-apps.png" />
