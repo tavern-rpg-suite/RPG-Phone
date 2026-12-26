@@ -169,8 +169,7 @@ Open **Extensions → RPG Phone → Skin** to switch between floating **Bubbles*
 <p>
 <img width="210" alt="Phone Home Screen" src="screenshots/home-apps.png" />
 <img width="210" alt="Social Feed App" src="screenshots/feed-app.png" />
-<img width="210" alt="Gift Shop App" src="screenshots/shop-gifts.png" />
-<img width="210" alt="Contact History & Moments" src="screenshots/contact-history.png" />
+<img width="210" alt="Gift Shop App" src="screenshots/shop-gifts.png" /><img width="210" alt="Contact History & Moments" src="screenshots/contact-history.png" />
 </p>
 
 ---
